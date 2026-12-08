@@ -80,6 +80,10 @@
     },
     "menu": {
       "about": "About",
+      "links": {
+        "github": "Lyra on GitHub",
+        "song-requests": "Song requests for Twitch (YTM bot)"
+      },
       "navigation": {
         "label": "Navigation",
         "submenu": {
@@ -626,22 +630,32 @@
       },
       "menu": {
         "click-to-copy-id": "Copy Host ID",
-        "close": "Close Music Together",
-        "connected-users": "Connected Users",
-        "disconnect": "Disconnect Music Together",
-        "empty-user": "No connected users",
-        "host": "Music Together Host",
+        "close": "End session",
+        "connected-users": "In the session",
+        "disconnect": "Leave session",
+        "empty-user": "Nobody has joined yet",
+        "host": "Start a session",
         "join": "Join Music Together",
         "permission": {
-          "all": "Allow guests to control playlist and player",
-          "host-only": "Only the host can control playlist and player",
-          "playlist": "Allow guests to control playlist"
+          "all": "Guests can add, switch, pause and seek songs.",
+          "host-only": "Only the host controls playlist and playback.",
+          "playlist": "Guests can add, remove and switch songs."
         },
         "set-permission": "Change Control Permission",
         "status": {
-          "disconnected": "Disconnected",
-          "guest": "Connected as Guest",
-          "host": "Connected as Host"
+          "disconnected": "No session",
+          "guest": "Connected as guest",
+          "host": "You are the host"
+        },
+        "copy": "Copy",
+        "guests-may": "Guests may",
+        "join-button": "Join",
+        "join-placeholder": "Paste session ID",
+        "session-id": "Session ID to pass on",
+        "permission-short": {
+          "all": "Control everything",
+          "host-only": "Listen only",
+          "playlist": "Change playlist"
         }
       },
       "name": "Music Together [Beta]",
@@ -654,7 +668,7 @@
         "id-copy-failed": "Failed to copy Host ID to clipboard",
         "join-failed": "Failed to join Music Together",
         "joined": "Joined Music Together",
-        "permission-changed": "Music Together permission changed to \"{{permission}}\"",
+        "permission-changed": "Guest rights: {{permission}}",
         "remove-song-failed": "Failed to remove song",
         "user-connected": "{{name}} joined Music Together",
         "user-disconnected": "{{name}} left Music Together"
@@ -835,6 +849,29 @@
       "description": "Automatically Skips non-music parts like intro/outro or parts of music videos where the song isn't playing",
       "name": "SponsorBlock"
     },
+    "stream-deck": {
+      "description": "Keys for the Elgato Stream Deck: play, pause, skip, volume, mute, like, shuffle, repeat and the cover of the current song",
+      "dialog": {
+        "api-enable": "Turn on API Server",
+        "api-later": "Later",
+        "api-off": "The keys control Lyra through the “API Server” plugin, which is off right now. Turn it on?",
+        "failed": "The keys could not be set up.",
+        "installed": "The Lyra keys are set up.",
+        "installed-detail": "Stream Deck reads new keys only when it starts: right-click the Stream Deck icon next to the clock, choose “Quit Stream Deck”, then start it again. The keys are then in the list on the right under “Lyra”.",
+        "remove-failed": "The keys could not be removed. Quit Stream Deck and try again.",
+        "removed": "The Lyra keys are removed.",
+        "removed-detail": "They are gone from the list the next time Stream Deck starts."
+      },
+      "menu": {
+        "install": "Set up in Stream Deck",
+        "installed": "Set up in Stream Deck",
+        "no-deck": "Stream Deck is not installed on this PC",
+        "not-installed": "Not set up yet",
+        "reinstall": "Set up again",
+        "remove": "Remove from Stream Deck"
+      },
+      "name": "Stream Deck"
+    },
     "synced-lyrics": {
       "description": "Provides synced lyrics to songs, using providers like LRClib.",
       "errors": {
@@ -997,6 +1034,97 @@
         "visualizer-type": "Visualizer Type"
       },
       "name": "Visualizer"
+    },
+    "listening-stats": {
+      "description": "Records on this computer what you listen to and for how long, and shows listening time, top songs and top artists",
+      "menu": {
+        "open": "Open listening stats"
+      },
+      "name": "Listening stats",
+      "view": {
+        "artists": "Artists",
+        "close": "Close",
+        "empty": "Nothing recorded for this range yet. Play a song and the stats fill up.",
+        "error": "The stats could not be loaded.",
+        "per-day": "Listening time per day",
+        "per-month": "Listening time per month",
+        "plays": "Plays",
+        "plays-count": "{{count}} ×",
+        "range": {
+          "0": "All",
+          "7": "7 days",
+          "30": "30 days",
+          "365": "1 year"
+        },
+        "since": "Recorded since {{date}}. The data stays on this computer.",
+        "songs": "Songs",
+        "time": "Listening time",
+        "title": "Listening stats",
+        "top-artists": "Top artists",
+        "top-songs": "Top songs"
+      }
+    },
+    "command-palette": {
+      "action": {
+        "mute": "Mute / unmute",
+        "next": "Next song",
+        "play-pause": "Play / pause",
+        "previous": "Previous song",
+        "repeat": "Toggle repeat",
+        "shuffle": "Shuffle"
+      },
+      "description": "Ctrl+K opens a field that finds playback actions, pages, playlists and every menu entry",
+      "group": {
+        "page": "Page",
+        "playback": "Playback",
+        "playlist": "Playlist",
+        "search": "Search"
+      },
+      "keys": "↑ ↓ select · Enter run · Esc close",
+      "name": "Command palette",
+      "page": {
+        "explore": "Explore",
+        "home": "Home",
+        "library": "Library",
+        "stats": "Listening stats"
+      },
+      "placeholder": "Command, playlist or search term …",
+      "search": "Search for “{{query}}”",
+      "state": {
+        "off": "off",
+        "on": "on"
+      }
+    }
+  },
+  "lyra": {
+    "menu": {
+      "accent": {
+        "amber": "Amber",
+        "coral": "Coral",
+        "label": "Accent colour",
+        "lime": "Lime",
+        "mono": "White",
+        "rose": "Rose",
+        "sky": "Sky blue",
+        "teal": "Teal"
+      },
+      "tabs": "Tabs in the top bar",
+      "look": "Appearance"
+    },
+    "shell": {
+      "add-to-playlist": "Add to playlist",
+      "art-choose": "Choose own picture …",
+      "art-remove": "Remove own picture",
+      "close-tab": "Close tab",
+      "explore": "Explore",
+      "home": "Home",
+      "library": "Library",
+      "loading": "Loading …",
+      "menu": "Menu",
+      "share": "Share",
+      "remove-from-playlist": "Remove from playlist",
+      "back": "Back",
+      "forward": "Forward"
     }
   }
 }

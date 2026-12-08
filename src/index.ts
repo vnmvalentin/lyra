@@ -7,7 +7,7 @@ import {
   enhanceWebRequest,
   type BetterSession,
 } from '@jellybrick/electron-better-web-request';
-import { deepmerge } from 'deepmerge-ts';
+import { deepmergeCustom } from 'deepmerge-ts';
 import {
   BrowserWindow,
   app,
@@ -37,9 +37,9 @@ import {
   getAllLoadedMainPlugins,
   loadAllMainPlugins,
 } from '@/loader/main';
+import { cleanLook } from '@/lyra/options';
 import { refreshMenu, setApplicationMenu } from '@/menu';
 import musicPlayerCss from '@/music-player.css?inline';
-import { defaultAuthProxyConfig } from '@/plugins/auth-proxy-adapter/config';
 import { fileExists, injectCSS, injectCSSAsFile } from '@/plugins/utils/main';
 import { restart, setupAppControls } from '@/providers/app-controls';
 import {
@@ -54,11 +54,21 @@ import { isTesting } from '@/utils/testing';
 
 import type { PluginConfig } from '@/types/plugins';
 
+// Arrays in a saved config replace the default instead of being appended to
+// it; the plain deepmerge would turn [10, 10] + [300, 400] into four entries.
+const deepmerge = deepmergeCustom({ mergeArrays: false });
+
 // Catch errors and log them
 unhandled({
   logger: console.error,
   showDialog: false,
 });
+
+/** GitHub repository whose releases are offered as updates, null = none. */
+const UPDATE_REPOSITORY = { owner: 'vnmvalentin', repo: 'lyra' } as {
+  owner: string;
+  repo: string;
+} | null;
 
 // Prevent window being garbage collected
 let mainWindow: Electron.BrowserWindow | null;
@@ -111,6 +121,18 @@ app.commandLine.appendSwitch(
 
 // Disable Fluent Scrollbar (for OverlayScrollbar)
 const disabledFeatures = ['FluentScrollbar'];
+// Lyra draws with the graphics card. A profile taken over from the app this
+// is forked from may still carry "hardware acceleration off"; that is put
+// back once. Whoever turns it off in the menu afterwards keeps it off.
+{
+  const flags = config.get('lyra' as never) as
+    | { hardwareAccelerationReset?: boolean }
+    | undefined;
+  if (!flags?.hardwareAccelerationReset) {
+    config.set('options.disableHardwareAcceleration', false);
+    config.set('lyra', { ...flags, hardwareAccelerationReset: true });
+  }
+}
 let disableHardwareAcceleration = config.get(
   'options.disableHardwareAcceleration',
 );
@@ -131,12 +153,12 @@ if (is.linux()) {
 
   // Overrides WM_CLASS for X11 to correspond to icon filename
   app.setName(
-    'com.github.th-ch.\u0079\u006f\u0075\u0074\u0075\u0062\u0065\u002d\u006d\u0075\u0073\u0069\u0063',
+    'app.lyra.desktop',
   );
   // for wayland
   app.commandLine.appendSwitch(
     'class',
-    'com.github.th-ch.\u0079\u006f\u0075\u0074\u0075\u0062\u0065\u002d\u006d\u0075\u0073\u0069\u0063',
+    'app.lyra.desktop',
   );
 }
 
@@ -149,22 +171,8 @@ if (disableHardwareAcceleration) {
 app.commandLine.appendSwitch('disable-features', disabledFeatures.join(','));
 
 if (config.get('options.proxy')) {
-  const authProxyEnabled = await config.plugins.isEnabled('auth-proxy-adapter');
-
-  let proxyToUse = '';
-  if (authProxyEnabled) {
-    // Use proxy from Auth-Proxy-Adapter plugin
-    const authProxyConfig = deepmerge(
-      defaultAuthProxyConfig,
-      config.get('plugins.auth-proxy-adapter') ?? {},
-    ) as typeof defaultAuthProxyConfig;
-
-    const { hostname, port } = authProxyConfig;
-    proxyToUse = `socks5://${hostname}:${port}`;
-  } else if (config.get('options.proxy')) {
-    // Use global proxy settings
-    proxyToUse = config.get('options.proxy');
-  }
+  // Use global proxy settings
+  const proxyToUse = config.get('options.proxy');
   console.log(LoggerPrefix, `Using proxy: ${proxyToUse}`);
   app.commandLine.appendSwitch('proxy-server', proxyToUse);
 }
@@ -335,10 +343,12 @@ async function createMainWindow() {
   const windowPosition: Electron.Point = config.get('window-position');
   const useInlineMenu = await config.plugins.isEnabled('in-app-menu');
 
+  // The menu row is gone and the window buttons sit in the top bar of the
+  // page, which is taller.
   const defaultTitleBarOverlayOptions: Electron.TitleBarOverlay = {
     color: '#00000000',
     symbolColor: '#ffffff',
-    height: 32,
+    height: useInlineMenu ? 56 : 32,
   };
 
   const decorations: Partial<BrowserWindowConstructorOptions> = {
@@ -567,6 +577,9 @@ app.once('browser-window-created', (_event, win) => {
   setupSongInfo(win);
   setupAppControls();
 
+  const MAX_LOAD_RETRIES = 20;
+  let loadRetries = 0;
+  let loadRetryTimer: ReturnType<typeof setTimeout> | undefined;
   win.webContents.on(
     'did-fail-load',
     (
@@ -597,28 +610,52 @@ app.once('browser-window-created', (_event, win) => {
 
       if (
         errorCode !== -3 &&
+        // a frame inside the page (ads, embeds) must not replace the app
+        isMainFrame &&
         // Workaround for #2435
         !URL.parse(validatedURL)?.hostname?.includes('doubleclick.net')
       ) {
         // -3 is a false positive
         win.webContents.send('log', log);
         win.webContents.loadFile(ErrorHtmlAsset);
+
+        // Started with the system, the app is often up before the network.
+        // Try again by itself (2 s, 4 s, 8 s … at most every 30 s) instead
+        // of staying on the error page until somebody clicks "retry".
+        if (/^https?:/.test(validatedURL) && loadRetries < MAX_LOAD_RETRIES) {
+          const wait = Math.min(30_000, 2000 * (2 ** loadRetries));
+          loadRetries += 1;
+          clearTimeout(loadRetryTimer);
+          loadRetryTimer = setTimeout(() => {
+            if (win.isDestroyed()) return;
+            // only while the error page is still shown
+            if (!win.webContents.getURL().startsWith('file:')) return;
+            win.webContents.loadURL(validatedURL);
+          }, wait);
+        }
       }
     },
   );
+  win.webContents.on('did-finish-load', () => {
+    if (/^https?:/.test(win.webContents.getURL())) {
+      loadRetries = 0;
+      clearTimeout(loadRetryTimer);
+    }
+  });
 
   win.webContents.on('will-prevent-unload', (event) => {
     event.preventDefault();
   });
 
-  const customWindowTitle = config.get('options.customWindowTitle');
-
-  if (customWindowTitle) {
-    win.on('page-title-updated', (event) => {
-      event.preventDefault();
-      win.setTitle(customWindowTitle);
-    });
-  }
+  // The page names itself after the provider; the window (task bar, Alt+Tab)
+  // carries the name of the app unless the user chose a title of their own.
+  const windowTitle =
+    config.get('options.customWindowTitle') || APPLICATION_NAME;
+  win.setTitle(windowTitle);
+  win.on('page-title-updated', (event) => {
+    event.preventDefault();
+    win.setTitle(windowTitle);
+  });
 });
 
 app.on('window-all-closed', () => {
@@ -644,6 +681,23 @@ const getDefaultLocale = async (locale: string) =>
   Object.keys(await languageResources()).includes(locale) ? locale : null;
 
 app.whenReady().then(async () => {
+  // The look used to be a plugin. Its choices move to the options once.
+  const storedPlugins = config.get('plugins') as Record<string, unknown>;
+  const oldLook = storedPlugins['lyra-look'] as
+    | { accent?: unknown; tabs?: unknown }
+    | undefined;
+  if (oldLook) {
+    const look = cleanLook(oldLook.accent, oldLook.tabs);
+    config.set('options.accent', look.accent);
+    config.set('options.tabs', look.tabs);
+    config.set(
+      'plugins',
+      Object.fromEntries(
+        Object.entries(storedPlugins).filter(([id]) => id !== 'lyra-look'),
+      ),
+    );
+  }
+
   if (!config.get('options.language')) {
     const locale = await getDefaultLocale(app.getLocale());
     if (locale) {
@@ -674,7 +728,7 @@ app.whenReady().then(async () => {
   // Register appID on windows
   if (is.windows()) {
     const appID =
-      'com.github.th-ch.\u0079\u006f\u0075\u0074\u0075\u0062\u0065\u002d\u006d\u0075\u0073\u0069\u0063';
+      'app.lyra.desktop';
     app.setAppUserModelId(appID);
     const appLocation = process.execPath;
     const appData = app.getPath('appData');
@@ -806,19 +860,30 @@ app.whenReady().then(async () => {
     mainWindow.focus();
   });
 
-  // Autostart at login
-  app.setLoginItemSettings({
-    openAtLogin: config.get('options.startAtLogin'),
-  });
+  // Autostart at login. Only for the installed app: run from the source
+  // folder, the entry would start a bare Electron without the app.
+  if (app.isPackaged) {
+    app.setLoginItemSettings({
+      openAtLogin: config.get('options.startAtLogin'),
+    });
+  }
 
-  if (!is.dev() && config.get('options.autoUpdates')) {
+  // Lyra has no release channel of its own yet. Until UPDATE_REPOSITORY
+  // names one, nothing is checked: the feed built into the package points
+  // at the project this is forked from, and its installer would replace
+  // Lyra with the original app.
+  if (UPDATE_REPOSITORY && !is.dev() && config.get('options.autoUpdates')) {
+    electronUpdater.autoUpdater.setFeedURL({
+      provider: 'github',
+      owner: UPDATE_REPOSITORY.owner,
+      repo: UPDATE_REPOSITORY.repo,
+    });
     const updateTimeout = setTimeout(() => {
       electronUpdater.autoUpdater.checkForUpdatesAndNotify();
       clearTimeout(updateTimeout);
     }, 2000);
     electronUpdater.autoUpdater.on('update-available', () => {
-      const downloadLink =
-        'https://github.com/pear-devs/pear-desktop/releases/latest';
+      const downloadLink = `https://github.com/${UPDATE_REPOSITORY.owner}/${UPDATE_REPOSITORY.repo}/releases/latest`;
       const dialogOptions: Electron.MessageBoxOptions = {
         type: 'info',
         buttons: [

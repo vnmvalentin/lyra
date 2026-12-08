@@ -1,4 +1,4 @@
-import { deepmerge } from 'deepmerge-ts';
+import { deepmergeCustom } from 'deepmerge-ts';
 import { allPlugins, preloadPlugins } from 'virtual:plugins';
 
 import * as config from '@/config';
@@ -7,6 +7,10 @@ import { LoggerPrefix, startPlugin, stopPlugin } from '@/utils';
 
 import type { PreloadContext } from '@/types/contexts';
 import type { PluginConfig, PluginDef } from '@/types/plugins';
+
+// Arrays in a saved config replace the default instead of being appended to
+// it; the plain deepmerge would turn [10, 10] + [300, 400] into four entries.
+const deepmerge = deepmergeCustom({ mergeArrays: false });
 
 const loadedPluginMap: Record<
   string,

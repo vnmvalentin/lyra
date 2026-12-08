@@ -83,7 +83,7 @@ Platform.shim.eval = (
   return new Function(code)();
 };
 
-let yt: Innertube;
+let ytPromise: Promise<Innertube> | undefined;
 let win: BrowserWindow;
 let playingUrl: string;
 
@@ -192,15 +192,8 @@ export const getCookieFromWindow = async (win: BrowserWindow) => {
 
 let config: DownloaderPluginConfig;
 
-export const onMainLoad = async ({
-  window: _win,
-  getConfig,
-  ipc,
-}: BackendContext<DownloaderPluginConfig>) => {
-  win = _win;
-  config = await getConfig();
-
-  yt = await Innertube.create({
+const createYt = async (): Promise<Innertube> => {
+  const yt = await Innertube.create({
     cache: new UniversalCache(false),
     cookie: await getCookieFromWindow(win),
     generate_session_locally: true,
@@ -261,6 +254,35 @@ export const onMainLoad = async ({
     }
   }
 
+  return yt;
+};
+
+/**
+ * The client is created on first use and shared afterwards. A failed attempt
+ * (e.g. offline at launch) is forgotten, so the next download tries again.
+ */
+const getYt = (): Promise<Innertube> => {
+  ytPromise ??= createYt().catch((error: unknown) => {
+    ytPromise = undefined;
+    throw new Error(
+      'Could not set up the download client. Is there an internet connection?',
+      { cause: error },
+    );
+  });
+
+  return ytPromise;
+};
+
+export const onMainLoad = async ({
+  window: _win,
+  getConfig,
+  ipc,
+}: BackendContext<DownloaderPluginConfig>) => {
+  win = _win;
+  config = await getConfig();
+
+  // Handlers first: creating the client needs the network and can take long
+  // or fail, and until then a click on the download button found no handler.
   ipc.handle('download-song', (url: string) => downloadSong(url));
   ipc.on('peard:video-src-changed', (data: GetPlayerResponse) => {
     playingUrl = data.microformat.microformatDataRenderer.urlCanonical;
@@ -270,6 +292,10 @@ export const onMainLoad = async ({
   );
 
   downloadSongOnFinishSetup({ ipc, getConfig });
+
+  // Warm up in the background so the first download does not have to wait.
+  // A failure here is reported when a download is actually requested.
+  getYt().catch(() => {});
 };
 
 export const onConfigChange = (newConfig: DownloaderPluginConfig) => {
@@ -403,6 +429,7 @@ async function downloadSongUnsafe(
       );
   }
 
+  const yt = await getYt();
   let info: YTMusic.TrackInfo | YT.VideoInfo = await yt.music.getInfo(id);
 
   if (!info) {
@@ -704,6 +731,14 @@ export async function downloadPlaylist(givenUrl?: string | URL) {
     }),
   );
   sendFeedback(t('plugins.downloader.backend.feedback.getting-playlist-info'));
+  let yt: Innertube;
+  try {
+    yt = await getYt();
+  } catch (error: unknown) {
+    sendError(error as Error);
+    return;
+  }
+
   let playlist: YTMusic.Playlist;
   const items: YTNodes.MusicResponsiveListItem[] = [];
   try {
@@ -921,6 +956,7 @@ const getMetadata = (info: YTMusic.TrackInfo): CustomSongInfo => ({
 const getAndroidTvInfo = async (id: string): Promise<YT.VideoInfo> => {
   // GetInfo 404s with the bypass, so we use getBasicInfo instead
   // that's fine as we only need the streaming data
+  const yt = await getYt();
   return await yt.getBasicInfo(id, {
     client: 'TV_EMBEDDED',
   });

@@ -18,7 +18,7 @@ interface LRC {
 
 const tagRegex = /^\[(?<tag>\w+):\s*(?<value>.+?)\s*\]$/;
 // prettier-ignore
-const timestampRegex = /^\[(?<minutes>\d+):(?<seconds>\d+)\.(?<centiseconds>\d+)\]/m;
+const timestampRegex = /^\[(?<minutes>\d+):(?<seconds>\d+)(?:\.(?<centiseconds>\d+))?\]/m;
 
 // prettier-ignore
 const wordRegex = /<(?<minutes>\d+):(?<seconds>\d+)\.(?<centiseconds>\d+)> *(?<word>\w+)/g;
@@ -39,8 +39,11 @@ export const LRC = {
       const timestamps = [];
       let match: Record<string, string> | undefined;
       while ((match = line.match(timestampRegex)?.groups)) {
-        const { minutes, seconds, centiseconds } = match;
-        const milliseconds = match.centiseconds.padEnd(3, '0');
+        const { minutes, seconds } = match;
+        // The fraction is optional ([mm:ss]) and has two or three digits
+        // ([mm:ss.xx] / [mm:ss.xxx]); anything beyond milliseconds is cut.
+        const centiseconds = match.centiseconds ?? '00';
+        const milliseconds = centiseconds.padEnd(3, '0').slice(0, 3);
         const timeInMs =
           ((parseInt(minutes) * 60) * 1000) +
           (parseInt(seconds) * 1000) +
@@ -51,7 +54,8 @@ export const LRC = {
           timeInMs,
         });
 
-        line = line.replace(timestampRegex, '');
+        // trimStart: further timestamps may be separated by a space
+        line = line.replace(timestampRegex, '').trimStart();
       }
 
       if (!timestamps.length) {

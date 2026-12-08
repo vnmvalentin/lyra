@@ -69,7 +69,10 @@ export class DiscordService {
   private initializeRpc() {
     if (this.rpc) {
       try {
-        this.rpc.destroy();
+        // destroy() is async: a try/catch alone does not catch its rejection
+        this.rpc.destroy().catch(() => {
+          // ignored
+        });
       } catch {
         // ignored
       }
@@ -272,12 +275,12 @@ export class DiscordService {
     this.autoReconnect = false;
     this.timerManager.clear(TimerKey.DiscordConnectRetry);
     this.timerManager.clear(TimerKey.ClearActivity);
-    try {
-      this.rpc.removeAllListeners();
-      this.rpc.destroy();
-    } catch {
-      // ignored
-    }
+    // Listeners go first so that closing does not trigger a reconnect
+    this.rpc.removeAllListeners();
+    // Destroys the client and creates a fresh one: a destroyed client has
+    // lost its listeners and never reports 'ready' again, so a later
+    // connect() (plugin switched on again without a restart) did nothing.
+    this.initializeRpc();
     this.resetInfo(); // Reset internal state
   }
 

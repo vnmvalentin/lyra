@@ -154,14 +154,21 @@ const handleData = async (
     const thumbnails = videoDetails.thumbnail?.thumbnails;
     songInfo.imageSrc = thumbnails?.at(-1)?.url?.split('?')?.at(0);
 
-    if (
-      songInfo.imageSrc &&
-      !(await net.fetch(songInfo.imageSrc, { method: 'HEAD' })).ok
-    ) {
-      songInfo.imageSrc = thumbnails.at(-1)?.url;
-    }
+    // A failed request (offline, timeout) rejects. Without the catch the
+    // whole song info update was lost, not only the cover.
+    try {
+      if (
+        songInfo.imageSrc &&
+        !(await net.fetch(songInfo.imageSrc, { method: 'HEAD' })).ok
+      ) {
+        songInfo.imageSrc = thumbnails.at(-1)?.url;
+      }
 
-    if (songInfo.imageSrc) songInfo.image = await getImage(songInfo.imageSrc);
+      if (songInfo.imageSrc) songInfo.image = await getImage(songInfo.imageSrc);
+    } catch (error) {
+      console.warn('[song-info] could not load the cover image', error);
+      songInfo.image = null;
+    }
 
     win.webContents.send('peard:update-song-info', songInfo);
   }
@@ -187,9 +194,14 @@ export const registerCallback = (callback: SongInfoCallback) => {
   callbacks.add(callback);
 };
 
+let songInfo: SongInfo | null = null;
+
+// For plugins that are enabled while a song is already playing: they missed
+// the callback for it and would otherwise have nothing until the next song.
+export const getCurrentSongInfo = (): SongInfo | null => songInfo;
+
 const registerProvider = (win: BrowserWindow) => {
   const dataMutex = new Mutex();
-  let songInfo: SongInfo | null = null;
 
   // This will be called when the song-info-front finds a new request with song data
   ipcMain.on('peard:video-src-changed', async (_, data: GetPlayerResponse) => {

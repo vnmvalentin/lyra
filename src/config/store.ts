@@ -1,9 +1,10 @@
-import { blockers } from '@/plugins/do-not-track/types';
+// first: takes over the former profile before the store below reads its file
+import '@/profile';
+
 import { DefaultPresetList, type Preset } from '@/plugins/downloader/types';
 
 import { defaultConfig as defaults } from './defaults';
 
-import type { TrackerBlockerConfig } from '@/plugins/do-not-track';
 import type { SyncedLyricsPluginConfig } from '@/plugins/synced-lyrics/types';
 
 // HACK: electron-store is ESM, but rolldown has a bug that prevents it from being imported properly in CommonJS context, so we have to use require here
@@ -30,12 +31,9 @@ const migrations = {
     }
   },
   '>=3.12.0'(store: IStore) {
-    const blockerConfig = store.get('plugins.adblocker') as TrackerBlockerConfig;
-    if (blockerConfig) {
-      if (!Object.values(blockers).includes(blockerConfig.blocker)) {
-        blockerConfig.blocker = blockers.InPlayer;
-      }
-      store.set('plugins.do-not-track', blockerConfig);
+    // The tracker blocker (formerly "adblocker") is not part of this build;
+    // only the old key is cleaned up.
+    if (store.get('plugins.adblocker')) {
       store.delete('plugins.adblocker');
     }
   },

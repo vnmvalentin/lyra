@@ -90,10 +90,10 @@ html {
   scrollbar-color: unset;
 }
 
-/* fixes scrollbar lagging behind in large playlists */
-ytmusic-browse-response .ytmusic-responsive-list-item-renderer {
-  will-change: transform;
-}
+/* There was a rule here that gave every element inside every song row
+   "will-change: transform" (meant against a lagging scrollbar). It made each
+   of them a graphics layer of its own: more than 1000 layers on a playlist,
+   and 8 to 10 ms of bookkeeping for every single frame. Removed. */
 
 /* fix fullscreen style */
 ytmusic-player[player-ui-state='FULLSCREEN'] {

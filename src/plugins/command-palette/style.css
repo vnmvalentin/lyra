@@ -1,0 +1,99 @@
+/* Command palette. Colours come from the Lyra look when it is on. */
+#lyra-palette {
+  position: fixed;
+  inset: 0;
+  z-index: 100001;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 24px 24px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.5);
+  -webkit-app-region: no-drag;
+  font-family: var(--ly-font, 'Segoe UI', Roboto, sans-serif);
+  color: var(--ly-text, #f2f3f5);
+}
+.lyra-palette-panel {
+  width: min(620px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ly-surface, #16181b);
+  border: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  border-radius: var(--ly-radius, 14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+.lyra-palette-panel input {
+  flex: none;
+  height: 52px;
+  padding: 0 20px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-bottom: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+}
+.lyra-palette-panel input::placeholder {
+  color: var(--ly-muted, #9aa0a8);
+}
+.lyra-palette-panel ul {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(408px, 60vh);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.lyra-palette-panel li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.lyra-palette-panel li[aria-selected='true'] {
+  background: var(--ly-raised, #1f2226);
+}
+.lyra-palette-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lyra-palette-state {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  border-radius: 999px;
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 12px;
+}
+.lyra-palette-state.is-on {
+  border-color: var(--ly-accent, #2ec4b6);
+  color: var(--ly-accent, #2ec4b6);
+}
+.lyra-palette-hint {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 12px;
+}
+.lyra-palette-foot {
+  flex: none;
+  padding: 8px 20px;
+  border-top: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 12px;
+}

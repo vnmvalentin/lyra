@@ -1,18 +1,25 @@
 import { t } from '@/i18n';
 import { ElementFromHtml } from '@/plugins/utils/renderer';
 
+import { createIdRow, createPermissionRow } from './controls';
+
 import { Popup } from '../element';
-import IconKey from '../icons/key.svg?raw';
 import IconOff from '../icons/off.svg?raw';
-import IconTune from '../icons/tune.svg?raw';
 import { createStatus } from '../ui/status';
 
+import type { Permission } from '../types';
+
 export type HostPopupProps = {
-  onItemClick: (id: string) => void;
+  onCopyId: () => void;
+  onPermission: (permission: Permission) => void;
+  onClose: () => void;
 };
 export const createHostPopup = (props: HostPopupProps) => {
-  const status = createStatus();
+  const status = createStatus({ users: true });
   status.setStatus('host');
+  const id = createIdRow(props.onCopyId);
+  const permission = createPermissionRow(props.onPermission);
+  permission.setPermission('playlist');
 
   const result = Popup({
     data: [
@@ -24,20 +31,12 @@ export const createHostPopup = (props: HostPopupProps) => {
         type: 'divider',
       },
       {
-        id: 'music-together-copy-id',
-        type: 'item',
-        icon: ElementFromHtml(IconKey),
-        text: t('plugins.music-together.menu.click-to-copy-id'),
-        onClick: () => props.onItemClick('music-together-copy-id'),
+        type: 'custom',
+        element: id.element,
       },
       {
-        id: 'music-together-permission',
-        type: 'item',
-        icon: ElementFromHtml(IconTune),
-        text: t('plugins.music-together.menu.set-permission', {
-          permission: t('plugins.music-together.menu.permission.host-only'),
-        }),
-        onClick: () => props.onItemClick('music-together-permission'),
+        type: 'custom',
+        element: permission.element,
       },
       {
         type: 'divider',
@@ -47,7 +46,7 @@ export const createHostPopup = (props: HostPopupProps) => {
         id: 'music-together-close',
         icon: ElementFromHtml(IconOff),
         text: t('plugins.music-together.menu.close'),
-        onClick: () => props.onItemClick('music-together-close'),
+        onClick: props.onClose,
       },
     ],
     anchorAt: 'bottom-right',
@@ -57,5 +56,7 @@ export const createHostPopup = (props: HostPopupProps) => {
   return {
     ...status,
     ...result,
+    setId: id.setId,
+    setPermission: permission.setPermission,
   };
 };

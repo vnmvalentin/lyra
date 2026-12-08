@@ -19,8 +19,18 @@ export type ConnectionEventMap = {
   SYNC_PROFILE: { profiles: Record<string, Profile> } | undefined;
   SYNC_QUEUE: { videoList: VideoData[] } | undefined;
   SYNC_PROGRESS:
-    | { progress?: number; state?: number; index?: number }
+    | {
+        progress?: number;
+        state?: number;
+        index?: number;
+        sentAt?: number;
+        /** the song at `index`, in case the lists differ */
+        videoId?: string;
+      }
     | undefined;
+  /** guest -> host: own clock; host -> that guest: the same value + its clock */
+  PING: { t: number };
+  PONG: { t: number; hostTime: number };
   PERMISSION: Permission | undefined;
   CONNECTION_CLOSED: null;
 };
@@ -44,6 +54,37 @@ export type ConnectionListener = (
 ) => void;
 export type ConnectionMode = 'host' | 'guest' | 'disconnected';
 
+const CONNECT_TIMEOUT_MS = 15_000;
+
+/**
+ * Lyra's own signalling server (PeerJS protocol) instead of the public one
+ * of the PeerJS project, which is shared with the whole world and often
+ * slow or down. It only introduces the two sides to each other.
+ */
+const SIGNAL_SERVER = {
+  host: 'vnmvalentin.de',
+  port: 443,
+  path: '/lyra-peer',
+  secure: true,
+} as const;
+const RELAY_URL = 'https://vnmvalentin.de/lyra-peer/ice';
+
+/** Access to the relay (TURN) the session runs through; null if unreachable. */
+const fetchRelay = async (): Promise<RTCIceServer[] | null> => {
+  try {
+    const response = await fetch(RELAY_URL, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { iceServers?: RTCIceServer[] };
+    return Array.isArray(data.iceServers) && data.iceServers.length > 0
+      ? data.iceServers
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 const RECOVERABLE_PEER_ERRORS = new Set([
   PeerErrorType.Network,
   PeerErrorType.ServerError,
@@ -63,31 +104,31 @@ export class Connection {
   private listeners: ConnectionListener[] = [];
   private connectionListeners: ((connection?: DataConnection) => void)[] = [];
 
-  constructor() {
+  /**
+   * Opens a connection through Lyra's own servers. The access to the relay
+   * is short-lived, so it is fetched anew for every session.
+   */
+  static async create() {
+    return new Connection(await fetchRelay());
+  }
+
+  private constructor(relay: RTCIceServer[] | null) {
     this.peer = new Peer({
       debug: 0,
-      config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          {
-            urls: [
-              'turn:eu-0.turn.peerjs.com:3478',
-              'turn:us-0.turn.peerjs.com:3478',
-            ],
-            username: 'peerjs',
-            credential: 'peerjsp',
+      ...SIGNAL_SERVER,
+      config: relay
+        ? {
+            iceServers: relay,
+            // Everything goes through the relay: the people in a session
+            // never see each other's IP address.
+            iceTransportPolicy: 'relay',
+            sdpSemantics: 'unified-plan',
+          }
+        : {
+            // the relay did not answer: try it directly
+            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+            sdpSemantics: 'unified-plan',
           },
-          {
-            urls: 'stun:freestun.net:3478',
-          },
-          {
-            urls: 'turn:freestun.net:3478',
-            username: 'free',
-            credential: 'free',
-          },
-        ],
-        sdpSemantics: 'unified-plan',
-      },
     });
 
     this.waitOpen.promise = new Promise<string>((resolve, reject) => {
@@ -161,7 +202,20 @@ export class Connection {
       conn.once('close', () => this.peer.off('error', onError));
     });
 
-    await Promise.race([this.registerConnection(conn), unavailable]);
+    // Without a limit a host that never answers keeps the spinner forever.
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new Error('Music Together: connection timed out')),
+        CONNECT_TIMEOUT_MS,
+      );
+    });
+
+    try {
+      await Promise.race([this.registerConnection(conn), unavailable, timeout]);
+    } finally {
+      clearTimeout(timeoutId);
+    }
     return conn;
   }
 

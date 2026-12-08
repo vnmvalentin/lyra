@@ -1,4 +1,4 @@
-import { deepmerge } from 'deepmerge-ts';
+import { deepmergeCustom } from 'deepmerge-ts';
 import { rendererPlugins } from 'virtual:plugins';
 
 import { t } from '@/i18n';
@@ -6,6 +6,10 @@ import { LoggerPrefix, startPlugin, stopPlugin } from '@/utils';
 
 import type { RendererContext } from '@/types/contexts';
 import type { PluginConfig, PluginDef } from '@/types/plugins';
+
+// Arrays in a saved config replace the default instead of being appended to
+// it; the plain deepmerge would turn [10, 10] + [300, 400] into four entries.
+const deepmerge = deepmergeCustom({ mergeArrays: false });
 
 const unregisterStyleMap: Record<string, (() => void)[]> = {};
 const loadedPluginMap: Record<
@@ -77,6 +81,10 @@ export const forceLoadRendererPlugin = async (id: string) => {
     context: createContext(id),
   });
 
+  // A plugin that is loaded twice must not stack its stylesheets.
+  unregisterStyleMap[id]?.forEach((unregister) => unregister());
+  delete unregisterStyleMap[id];
+
   if (
     hasEvaled ||
     plugin?.stylesheets ||
@@ -98,6 +106,14 @@ export const forceLoadRendererPlugin = async (id: string) => {
         ...document.adoptedStyleSheets,
         ...styleSheetList,
       ];
+
+      // Remember how to take the sheets out again, otherwise the CSS of a
+      // plugin stays active after the plugin has been disabled.
+      (unregisterStyleMap[id] ??= []).push(() => {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+          (sheet) => !styleSheetList.includes(sheet),
+        );
+      });
     }
 
     console.log(

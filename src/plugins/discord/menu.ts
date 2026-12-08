@@ -3,7 +3,6 @@ import { StatusDisplayType } from 'discord-api-types/v10';
 
 import { setMenuOptions } from '@/config/plugins';
 import { APPLICATION_NAME, t } from '@/i18n';
-import { singleton } from '@/providers/decorators';
 import promptOptions from '@/providers/prompt-options';
 
 import { discordService } from './main';
@@ -12,9 +11,15 @@ import type { DiscordPluginConfig } from './index';
 import type { MenuTemplate } from '@/menu';
 import type { MenuContext } from '@/types/contexts';
 
-const registerRefreshOnce = singleton((refreshMenu: () => void) => {
-  discordService?.registerRefreshCallback(refreshMenu);
-});
+// Once per service. A plain singleton() was used up by the first menu build,
+// which can happen before the service exists (plugin disabled at launch or
+// just being enabled) - the menu then never refreshed on connect.
+let refreshRegisteredFor: typeof discordService = null;
+const registerRefreshOnce = (refreshMenu: () => void) => {
+  if (!discordService || refreshRegisteredFor === discordService) return;
+  refreshRegisteredFor = discordService;
+  discordService.registerRefreshCallback(refreshMenu);
+};
 
 const DiscordStatusDisplayTypeLabels: Record<StatusDisplayType, string> = {
   [StatusDisplayType.Name]:

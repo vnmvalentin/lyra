@@ -17,6 +17,7 @@ import {
   getLoadedRendererPlugin,
   loadAllRendererPlugins,
 } from './loader/renderer';
+import { startLook } from './lyra/look';
 import { startingPages } from './providers/extracted-data';
 import { setupSongInfo } from './providers/song-info-front';
 
@@ -85,8 +86,11 @@ async function onApiLoaded() {
     api?.pauseVideo();
   });
   window.ipcRenderer.on('peard:toggle-play', (_) => {
-    if (api?.getPlayerState() === 2) api?.playVideo();
-    else api?.pauseVideo();
+    // 1 = playing, 3 = buffering. Everything else (paused, not started yet,
+    // cued, ended) has to start playback, not only "paused".
+    const state = api?.getPlayerState();
+    if (state === 1 || state === 3) api?.pauseVideo();
+    else api?.playVideo();
   });
   window.ipcRenderer.on('peard:seek-to', (_, t: number) => api!.seekTo(t));
   window.ipcRenderer.on('peard:seek-by', (_, t: number) => api!.seekBy(t));
@@ -137,6 +141,26 @@ async function onApiLoaded() {
       )
       ?.updateVolume(volume);
   });
+  window.ipcRenderer.on('peard:change-volume', (_, delta: number) => {
+    if (!Number.isFinite(delta)) return;
+    // With precise-volume enabled the plugin answers this itself, in the
+    // scale its own display and mouse wheel use.
+    if (getLoadedRendererPlugin('precise-volume')) return;
+
+    const playerBar = document.querySelector<
+      HTMLElement & { volume?: number; updateVolume: (volume: number) => void }
+    >('ytmusic-player-bar');
+    if (!playerBar) return;
+
+    // The player bar works in slider values (what the user sees), which the
+    // page maps onto the real volume with its own curve. `api.getVolume()`
+    // returns the real volume and must not be mixed with it.
+    const current =
+      typeof playerBar.volume === 'number'
+        ? playerBar.volume
+        : (api?.getVolume() ?? 0);
+    playerBar.updateVolume(Math.min(100, Math.max(0, current + delta)));
+  });
 
   const isFullscreen = () => {
     const isFullscreen =
@@ -183,6 +207,11 @@ async function onApiLoaded() {
     const queue = document.querySelector<QueueElement>('#queue');
     window.ipcRenderer.send('peard:get-queue-response', {
       items: queue?.queue.getItems(),
+      // Songs that autoplay will play after the queue ends. The page keeps
+      // them apart from the real queue items, so they are passed on as an
+      // additional field; `items` stays exactly as before.
+      automixItems: queue?.queue.store?.store?.getState?.().queue
+        ?.automixItems,
       autoPlaying: queue?.queue.autoPlaying,
       continuation: queue?.queue.continuation,
     } satisfies QueueResponse);
@@ -316,11 +345,17 @@ async function onApiLoaded() {
 
   for (const [id, plugin] of Object.entries(getAllLoadedRendererPlugins())) {
     if (typeof plugin.renderer !== 'function') {
-      await plugin.renderer?.onPlayerApiReady?.call(
-        plugin.renderer,
-        api!,
-        createContext(id),
-      );
+      // One failing plugin must not keep the remaining plugins (and the
+      // audio setup below) from getting the player API.
+      try {
+        await plugin.renderer?.onPlayerApiReady?.call(
+          plugin.renderer,
+          api!,
+          createContext(id),
+        );
+      } catch (error) {
+        console.error(`[${id}] onPlayerApiReady failed`, error);
+      }
     }
   }
 
@@ -448,6 +483,8 @@ const preload = async () => {
 };
 
 const main = async () => {
+  // first, so the page never shows in the look of the provider
+  startLook();
   await loadAllRendererPlugins();
   isPluginLoaded = true;
 

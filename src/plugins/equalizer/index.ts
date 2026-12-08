@@ -18,6 +18,88 @@ export type EqualizerPluginConfig = {
 };
 
 let appliedFilters: BiquadFilterNode[] = [];
+// Audio nodes of the player, known after the first 'peard:audio-can-play'
+let audio: Compressor | null = null;
+// True while we have taken away the direct source -> destination connection
+let directPathRemoved = false;
+let currentConfig: EqualizerPluginConfig | null = null;
+
+const removeFilters = () => {
+  if (!audio) {
+    appliedFilters = [];
+    return;
+  }
+
+  const { audioSource, audioContext } = audio;
+
+  // Restore the direct path first so there is no gap in the sound
+  if (directPathRemoved) {
+    audioSource.connect(audioContext.destination);
+    directPathRemoved = false;
+  }
+
+  if (appliedFilters.length > 0) {
+    try {
+      audioSource.disconnect(appliedFilters[0]);
+    } catch {
+      // was not connected
+    }
+    appliedFilters.forEach((filter) => filter.disconnect());
+    appliedFilters = [];
+  }
+};
+
+const applyFilters = () => {
+  removeFilters();
+  if (!audio || !currentConfig) return;
+
+  const { audioSource, audioContext } = audio;
+  const config = currentConfig;
+
+  const filtersToApply = (config.filters ?? []).concat(
+    defaultPresets
+      .filter((preset) => config.presets?.[preset])
+      .map((preset) => presetConfigs[preset]),
+  );
+  if (filtersToApply.length === 0) return;
+
+  const filters = filtersToApply.map((filter) => {
+    const biquadFilter = audioContext.createBiquadFilter();
+    biquadFilter.type = filter.type;
+    biquadFilter.frequency.value = filter.frequency; // filter frequency in Hz
+    biquadFilter.Q.value = filter.Q;
+    biquadFilter.gain.value = filter.gain; // filter gain in dB
+
+    return biquadFilter;
+  });
+
+  // One chain: source -> filter 1 -> ... -> filter n -> destination
+  audioSource.connect(filters[0]);
+  filters.forEach((filter, index) => {
+    filter.connect(filters[index + 1] ?? audioContext.destination);
+  });
+  appliedFilters = filters;
+
+  // The app connects the source straight to the destination. Left in place,
+  // the unfiltered sound is mixed with the filtered one.
+  try {
+    audioSource.disconnect(audioContext.destination);
+    directPathRemoved = true;
+  } catch {
+    // No direct connection (another plugin, e.g. the audio compressor, has
+    // already replaced it) - then it is not ours to restore either.
+  }
+};
+
+const audioCanPlayHandler = ({ detail }: CustomEvent<Compressor>) => {
+  // The event fires for every song with the same nodes; wire them only once
+  if (audio?.audioSource === detail.audioSource && appliedFilters.length > 0) {
+    return;
+  }
+
+  audio = detail;
+  applyFilters();
+};
 
 export default createPlugin({
   name: () => t('plugins.equalizer.name'),
@@ -41,11 +123,16 @@ export default createPlugin({
         type: 'submenu',
         submenu: defaultPresets.map((preset) => ({
           label: t(`plugins.equalizer.menu.presets.list.${preset}`),
-          type: 'radio',
+          // Presets are switched on and off independently. A radio item
+          // cannot be unchecked again, so the menu and the config drifted
+          // apart after the second click.
+          type: 'checkbox',
           checked: config.presets[preset],
-          click() {
+          async click(item: Electron.MenuItem) {
+            // Read the config again: the one from above is as old as the menu
+            const nowConfig = await getConfig();
             setConfig({
-              presets: { ...config.presets, [preset]: !config.presets[preset] },
+              presets: { ...nowConfig.presets, [preset]: item.checked },
             });
           },
         })),
@@ -54,35 +141,22 @@ export default createPlugin({
   },
   renderer: {
     async start({ getConfig }) {
-      const config = await getConfig();
+      currentConfig = await getConfig();
 
-      document.addEventListener(
-        'peard:audio-can-play',
-        ({ detail: { audioSource, audioContext } }) => {
-          const filtersToApply = config.filters.concat(
-            defaultPresets
-              .filter((preset) => config.presets[preset])
-              .map((preset) => presetConfigs[preset]),
-          );
-          filtersToApply.forEach((filter) => {
-            const biquadFilter = audioContext.createBiquadFilter();
-            biquadFilter.type = filter.type;
-            biquadFilter.frequency.value = filter.frequency; // filter frequency in Hz
-            biquadFilter.Q.value = filter.Q;
-            biquadFilter.gain.value = filter.gain; // filter gain in dB
+      document.addEventListener('peard:audio-can-play', audioCanPlayHandler, {
+        passive: true,
+      });
 
-            audioSource.connect(biquadFilter);
-            biquadFilter.connect(audioContext.destination);
-
-            appliedFilters.push(biquadFilter);
-          });
-        },
-        { once: true, passive: true },
-      );
+      // Re-enabled at runtime: the nodes are already known
+      applyFilters();
+    },
+    onConfigChange(newConfig) {
+      currentConfig = newConfig;
+      applyFilters();
     },
     stop() {
-      appliedFilters.forEach((filter) => filter.disconnect());
-      appliedFilters = [];
+      document.removeEventListener('peard:audio-can-play', audioCanPlayHandler);
+      removeFilters();
     },
   },
 });

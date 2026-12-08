@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import { createPlugin } from '@/utils';
 
-import { injectCpuTamer } from './scripts/cpu-tamer';
 import { injectRm3 } from './scripts/rm3';
 
 export default createPlugin({
@@ -14,6 +13,9 @@ export default createPlugin({
   },
   renderer() {
     injectRm3();
-    injectCpuTamer();
+    // The "CPU tamer" script is left out on purpose. It keeps a 1 ms
+    // animation running for ever to drive the timers of the page; every
+    // tick makes the browser prepare a whole new frame. Measured in Lyra at
+    // rest: about 85 % of the main thread with it, about 5 % without.
   },
 });

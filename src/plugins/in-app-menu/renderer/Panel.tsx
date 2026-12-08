@@ -59,8 +59,8 @@ const animationStyle = cacheNoArgs(() => ({
   `,
   enterActive: css`
     transition:
-      opacity 0.225s cubic-bezier(0.33, 1, 0.68, 1),
-      transform 0.225s cubic-bezier(0.33, 1, 0.68, 1);
+      opacity 0.08s cubic-bezier(0.33, 1, 0.68, 1),
+      transform 0.08s cubic-bezier(0.33, 1, 0.68, 1);
   `,
   exitTo: css`
     opacity: 0;
@@ -68,8 +68,8 @@ const animationStyle = cacheNoArgs(() => ({
   `,
   exitActive: css`
     transition:
-      opacity 0.225s cubic-bezier(0.32, 0, 0.67, 0),
-      transform 0.225s cubic-bezier(0.32, 0, 0.67, 0);
+      opacity 0.08s cubic-bezier(0.32, 0, 0.67, 0),
+      transform 0.08s cubic-bezier(0.32, 0, 0.67, 0);
   `,
 }));
 

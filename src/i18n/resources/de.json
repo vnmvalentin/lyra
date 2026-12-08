@@ -80,6 +80,10 @@
     },
     "menu": {
       "about": "Über",
+      "links": {
+        "github": "Lyra auf GitHub",
+        "song-requests": "Song-Wünsche für Twitch (YTM-Bot)"
+      },
       "navigation": {
         "label": "Navigation",
         "submenu": {
@@ -616,9 +620,6 @@
     },
     "music-together": {
       "description": "Teile eine Wiedergabeliste mit anderen. Wenn der Host ein Lied abspielt, hören alle anderen das gleiche Lied",
-      "dialog": {
-        "enter-host": "Host ID eingeben"
-      },
       "internal": {
         "save": "Speichern",
         "track-source": "Quelle verfolgen",
@@ -626,22 +627,32 @@
       },
       "menu": {
         "click-to-copy-id": "Host ID kopieren",
-        "close": "Music Together schließen",
-        "connected-users": "Verbundene Benutzer",
-        "disconnect": "Verbindung zu Music Together trennen",
-        "empty-user": "Keine verbundenen Benutzer",
-        "host": "Host für Music Together",
+        "close": "Sitzung beenden",
+        "connected-users": "In der Sitzung",
+        "disconnect": "Sitzung verlassen",
+        "empty-user": "Noch niemand beigetreten",
+        "host": "Eigene Sitzung starten",
         "join": "Music Together beitreten",
         "permission": {
-          "all": "Gästen erlauben, Wiederhabeliste und Player zu bedienen",
-          "host-only": "Nur der Host kann die Playlist und den Player kontrollieren",
-          "playlist": "Gästen das Kontrollieren der Playlist erlauben"
+          "all": "Gäste können Lieder hinzufügen, wechseln, pausieren und spulen.",
+          "host-only": "Nur der Host steuert Playlist und Wiedergabe.",
+          "playlist": "Gäste können Lieder hinzufügen, entfernen und wechseln."
         },
         "set-permission": "Kontrollberechtigung ändern",
         "status": {
-          "disconnected": "Verbindung getrennt",
+          "disconnected": "Keine Sitzung",
           "guest": "Als Gast verbunden",
-          "host": "Als Host verbunden"
+          "host": "Du bist Host"
+        },
+        "copy": "Kopieren",
+        "guests-may": "Gäste dürfen",
+        "join-button": "Beitreten",
+        "join-placeholder": "Sitzungs-ID einfügen",
+        "session-id": "Sitzungs-ID zum Weitergeben",
+        "permission-short": {
+          "all": "Alles steuern",
+          "host-only": "Nur zuhören",
+          "playlist": "Playlist ändern"
         }
       },
       "name": "Music Together [Beta]",
@@ -650,11 +661,11 @@
         "closed": "Music Together geschlossen",
         "disconnected": "Verbindung zu Music Together getrennt",
         "host-failed": "Hosten von Music Together gescheitert",
-        "id-copied": "Host ID in die Zwischenablage kopiert",
-        "id-copy-failed": "Kopieren der Host ID in die Zwischenablage gescheitert",
+        "id-copied": "Sitzungs-ID kopiert",
+        "id-copy-failed": "Sitzungs-ID konnte nicht kopiert werden",
         "join-failed": "Beitreten zu Music Together gescheitert",
         "joined": "Music Together beigetreten",
-        "permission-changed": "Music Together-Berechtigung zu \"{{permission}}\" geändert",
+        "permission-changed": "Rechte der Gäste: {{permission}}",
         "remove-song-failed": "Entfernen des Liedes gescheitert",
         "user-connected": "{{name}} ist Music Together beigetreten",
         "user-disconnected": "{{name}} hat Music Together verlassen"
@@ -835,6 +846,29 @@
       "description": "Überspringt automatisch nicht-musikalische Teile wie Intro/Outro oder Teile von Musikvideos, in denen der Song nicht gespielt wird",
       "name": "SponsorBlock"
     },
+    "stream-deck": {
+      "description": "Tasten für das Elgato Stream Deck: Wiedergabe, Pause, Lied wechseln, Lautstärke, Stumm, Gefällt mir, Zufall, Wiederholen und das Cover des laufenden Lieds",
+      "dialog": {
+        "api-enable": "API-Server einschalten",
+        "api-later": "Später",
+        "api-off": "Die Tasten steuern Lyra über die Erweiterung „API-Server“, und die ist gerade aus. Jetzt einschalten?",
+        "failed": "Die Tasten konnten nicht eingerichtet werden.",
+        "installed": "Die Lyra-Tasten sind eingerichtet.",
+        "installed-detail": "Stream Deck liest neue Tasten nur beim Start: Rechtsklick auf das Stream-Deck-Symbol neben der Uhr, „Stream Deck beenden“, dann neu starten. Danach stehen die Tasten rechts in der Liste unter „Lyra“.",
+        "remove-failed": "Die Tasten konnten nicht entfernt werden. Stream Deck beenden und noch einmal versuchen.",
+        "removed": "Die Lyra-Tasten sind entfernt.",
+        "removed-detail": "Nach dem nächsten Start von Stream Deck sind sie aus der Liste verschwunden."
+      },
+      "menu": {
+        "install": "In Stream Deck einrichten",
+        "installed": "Im Stream Deck eingerichtet",
+        "no-deck": "Stream Deck ist auf diesem PC nicht installiert",
+        "not-installed": "Noch nicht eingerichtet",
+        "reinstall": "Erneut einrichten",
+        "remove": "Aus Stream Deck entfernen"
+      },
+      "name": "Stream Deck"
+    },
     "synced-lyrics": {
       "description": "Bietet synchronisierte Liedtexte zu Songs, verwendet Anbieter wie LRClib.",
       "errors": {
@@ -997,6 +1031,97 @@
         "visualizer-type": "Visualisierertyp"
       },
       "name": "Visualisierer"
+    },
+    "listening-stats": {
+      "description": "Zeichnet auf diesem Rechner auf, was du wie lange hörst, und zeigt Hörzeit, Lieblingslieder und Lieblingskünstler",
+      "menu": {
+        "open": "Hörstatistik öffnen"
+      },
+      "name": "Hörstatistik",
+      "view": {
+        "artists": "Künstler",
+        "close": "Schließen",
+        "empty": "Für diesen Zeitraum ist noch nichts aufgezeichnet. Spiel ein Lied ab, dann füllt sich die Statistik.",
+        "error": "Die Statistik konnte nicht geladen werden.",
+        "per-day": "Hörzeit pro Tag",
+        "per-month": "Hörzeit pro Monat",
+        "plays": "Wiedergaben",
+        "plays-count": "{{count}} ×",
+        "range": {
+          "0": "Alles",
+          "7": "7 Tage",
+          "30": "30 Tage",
+          "365": "1 Jahr"
+        },
+        "since": "Aufgezeichnet seit {{date}}. Die Daten bleiben auf diesem Rechner.",
+        "songs": "Lieder",
+        "time": "Hörzeit",
+        "title": "Hörstatistik",
+        "top-artists": "Meistgehörte Künstler",
+        "top-songs": "Meistgehörte Lieder"
+      }
+    },
+    "command-palette": {
+      "action": {
+        "mute": "Ton aus / an",
+        "next": "Nächstes Lied",
+        "play-pause": "Wiedergabe / Pause",
+        "previous": "Vorheriges Lied",
+        "repeat": "Wiederholen umschalten",
+        "shuffle": "Zufallswiedergabe"
+      },
+      "description": "Strg+K öffnet ein Eingabefeld, das Wiedergabe, Seiten, Playlists und alle Menüpunkte findet",
+      "group": {
+        "page": "Seite",
+        "playback": "Wiedergabe",
+        "playlist": "Playlist",
+        "search": "Suche"
+      },
+      "keys": "↑ ↓ wählen · Enter ausführen · Esc schließen",
+      "name": "Befehlspalette",
+      "page": {
+        "explore": "Entdecken",
+        "home": "Start",
+        "library": "Mediathek",
+        "stats": "Hörstatistik"
+      },
+      "placeholder": "Befehl, Playlist oder Suchbegriff …",
+      "search": "Nach „{{query}}“ suchen",
+      "state": {
+        "off": "aus",
+        "on": "an"
+      }
+    }
+  },
+  "lyra": {
+    "menu": {
+      "accent": {
+        "amber": "Bernstein",
+        "coral": "Koralle",
+        "label": "Akzentfarbe",
+        "lime": "Limette",
+        "mono": "Weiß",
+        "rose": "Rosa",
+        "sky": "Himmelblau",
+        "teal": "Türkis"
+      },
+      "tabs": "Tabs in der Kopfzeile",
+      "look": "Aussehen"
+    },
+    "shell": {
+      "add-to-playlist": "Zu Playlist hinzufügen",
+      "art-choose": "Eigenes Bild wählen …",
+      "art-remove": "Eigenes Bild entfernen",
+      "close-tab": "Tab schließen",
+      "explore": "Entdecken",
+      "home": "Start",
+      "library": "Mediathek",
+      "loading": "Lädt …",
+      "menu": "Menü",
+      "share": "Teilen",
+      "remove-from-playlist": "Aus Playlist entfernen",
+      "back": "Zurück",
+      "forward": "Vorwärts"
     }
   }
 }

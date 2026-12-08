@@ -1,0 +1,153 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Lyra</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px 16px;
+        background: #2d2d2d;
+        color: #d8d8d8;
+        font: 12px 'Segoe UI', Arial, sans-serif;
+      }
+      label {
+        display: grid;
+        grid-template-columns: 96px 1fr;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      input[type='text'],
+      input[type='number'] {
+        height: 26px;
+        padding: 0 8px;
+        background: #3d3d3d;
+        color: #fff;
+        border: 1px solid #555;
+        border-radius: 3px;
+        font: inherit;
+        min-width: 0;
+      }
+      input[type='checkbox'] {
+        justify-self: start;
+      }
+      p {
+        margin: 12px 0 0;
+        color: #9a9a9a;
+        line-height: 1.4;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <label id="row-step" hidden>
+      <span data-t="step"></span>
+      <input id="step" type="number" min="1" max="50" />
+    </label>
+    <label id="row-cover" hidden>
+      <span data-t="cover"></span>
+      <input id="cover" type="checkbox" />
+    </label>
+    <label>
+      <span data-t="host"></span>
+      <input id="host" type="text" spellcheck="false" />
+    </label>
+    <label>
+      <span data-t="port"></span>
+      <input id="port" type="number" min="1" max="65535" />
+    </label>
+    <p data-t="hint"></p>
+    <script>
+      const TEXT = {
+        de: {
+          step: 'Schritt (%)',
+          cover: 'Cover zeigen',
+          host: 'Rechner',
+          port: 'Port',
+          hint: 'Rechner und Port gelten für alle Lyra-Tasten. Läuft Lyra auf diesem PC, bleibt es bei 127.0.0.1 und 26538. In Lyra muss die Erweiterung „API-Server“ an sein.',
+        },
+        en: {
+          step: 'Step (%)',
+          cover: 'Show cover',
+          host: 'Computer',
+          port: 'Port',
+          hint: 'Computer and port apply to all Lyra keys. If Lyra runs on this PC, keep 127.0.0.1 and 26538. The “API Server” plugin must be on in Lyra.',
+        },
+      };
+      let socket;
+      let uuid;
+      let globals = {};
+      let settings = {};
+      const $ = (id) => document.getElementById(id);
+      const send = (message) => socket.send(JSON.stringify(message));
+
+      const saveGlobals = () => {
+        // keep what the plugin stored next to host and port (the access token)
+        globals = {
+          ...globals,
+          host: $('host').value.trim() || '127.0.0.1',
+          port: Number($('port').value) || 26538,
+        };
+        send({ event: 'setGlobalSettings', context: uuid, payload: globals });
+      };
+      const saveSettings = () => {
+        settings = {
+          ...settings,
+          step: Number($('step').value) || 5,
+          cover: $('cover').checked,
+        };
+        send({ event: 'setSettings', context: uuid, payload: settings });
+      };
+
+      // Called by the Stream Deck software when a Lyra key is selected.
+      window.connectElgatoStreamDeckSocket = (
+        port,
+        inUuid,
+        registerEvent,
+        info,
+        actionInfo,
+      ) => {
+        uuid = inUuid;
+        let language = 'en';
+        try {
+          language = JSON.parse(info).application.language || 'en';
+        } catch {}
+        const text = TEXT[language.startsWith('de') ? 'de' : 'en'];
+        document.querySelectorAll('[data-t]').forEach((node) => {
+          node.textContent = text[node.dataset.t];
+        });
+
+        const action = JSON.parse(actionInfo);
+        settings = (action.payload && action.payload.settings) || {};
+        const name = String(action.action).split('.').pop();
+        $('row-step').hidden = name !== 'volumeup' && name !== 'volumedown';
+        $('row-cover').hidden = name !== 'nowplaying';
+        $('step').value = Number(settings.step) || 5;
+        $('cover').checked = settings.cover !== false;
+        $('host').value = '127.0.0.1';
+        $('port').value = 26538;
+
+        socket = new WebSocket(`ws://127.0.0.1:${port}`);
+        socket.onopen = () => {
+          send({ event: registerEvent, uuid });
+          send({ event: 'getGlobalSettings', context: uuid });
+        };
+        socket.onmessage = (message) => {
+          const data = JSON.parse(message.data);
+          if (data.event === 'didReceiveGlobalSettings') {
+            globals = (data.payload && data.payload.settings) || {};
+            $('host').value = globals.host || '127.0.0.1';
+            $('port').value = Number(globals.port) || 26538;
+          }
+        };
+        $('host').addEventListener('change', saveGlobals);
+        $('port').addEventListener('change', saveGlobals);
+        $('step').addEventListener('change', saveSettings);
+        $('cover').addEventListener('change', saveSettings);
+      };
+    </script>
+  </body>
+</html>

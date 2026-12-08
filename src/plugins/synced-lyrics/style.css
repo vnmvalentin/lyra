@@ -66,7 +66,9 @@
   height: 100%;
 }
 
-.description {
+/* Scoped: an unscoped `.description` also restyled album, playlist and
+   artist descriptions all over the app. */
+#synced-lyrics-container .description {
   font-size: clamp(1.4rem, 1.1vmax, 3rem) !important;
   text-align: left !important;
 }
@@ -101,6 +103,12 @@
 }
 
 .text-lyrics {
+  /* --lyrics-duration is set per line on this element and does not inherit.
+     The two durations derived from it in :root were therefore always the
+     initial 2s; derive them again here, where the line's value is known. */
+  --lyrics-glow-duration: var(--lyrics-duration);
+  --lyrics-wobble-duration: calc(var(--lyrics-duration) / 2);
+
   font-family: var(--lyrics-font-family) !important;
   font-size: var(--lyrics-font-size) !important;
   font-weight: var(--lyrics-inactive-font-weight) !important;
@@ -149,6 +157,11 @@
 .current .text-lyrics > span > span {
   opacity: var(--lyrics-active-opacity);
   animation: var(--lyrics-animations);
+  /* The var() calls inside --lyrics-animations are already resolved on :root
+     (always 2s / 1s); take the durations of this line instead. Same order as
+     in --lyrics-animations: glow, wobble. */
+  animation-duration:
+    var(--lyrics-glow-duration), var(--lyrics-wobble-duration);
 }
 
 .lyrics-renderer {
@@ -221,7 +234,9 @@
   }
 }
 
-div:has(> .lyrics-picker) {
+/* Scoped to the lyrics list: a bare `div:has()` makes every div of the page
+   a candidate and costs a style pass on each change anywhere. */
+.synced-lyrics-vlist div:has(> .lyrics-picker) {
   z-index: 100;
   position: sticky !important;
 

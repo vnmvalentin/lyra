@@ -20,12 +20,21 @@ export type CrossfadePluginConfig = {
   fadeScaling: 'linear' | 'logarithmic' | number;
 };
 
+// VolumeFader throws on a duration that is not a positive number, and the
+// options prompt allows 0 ("no fade"). Use the shortest possible fade then.
+const toFadeDuration = (duration?: number) =>
+  typeof duration === 'number' && Number.isFinite(duration)
+    ? Math.max(1, duration)
+    : undefined;
+
 export default createPlugin<
   unknown,
   unknown,
   {
     config?: CrossfadePluginConfig;
     ipc?: RendererContext<CrossfadePluginConfig>['ipc'];
+    // Removes everything onPlayerApiReady() added (listeners, Howler audio)
+    cleanup?: () => void;
   },
   CrossfadePluginConfig
 >({
@@ -183,10 +192,22 @@ export default createPlugin<
     onConfigChange(newConfig) {
       this.config = newConfig;
     },
+    stop() {
+      this.cleanup?.();
+      this.cleanup = undefined;
+    },
     onPlayerApiReady() {
-      let transitionAudio: Howl; // Howler audio used to fade out the current music
+      // Called again when the plugin is re-enabled at runtime
+      this.cleanup?.();
+
+      let transitionAudio: Howl | undefined; // Howler audio used to fade out the current music
       let firstVideo = true;
       let waitForTransition: Promise<unknown>;
+      let stopped = false;
+
+      // Listeners that live as long as the plugin / as long as one song
+      const pluginListeners = new AbortController();
+      let songListeners: AbortController | undefined;
 
       const getStreamURL = async (videoID: string): Promise<string> =>
         this.ipc?.invoke('audio-url', videoID) as Promise<string>;
@@ -195,30 +216,34 @@ export default createPlugin<
         new URLSearchParams(url.split('?')?.at(-1)).get('v');
 
       const isReadyToCrossfade = () =>
-        transitionAudio && transitionAudio.state() === 'loaded';
+        !!transitionAudio && transitionAudio.state() === 'loaded';
 
       const watchVideoIDChanges = (cb: (id: string) => void) => {
-        window.navigation.addEventListener('navigate', (event) => {
-          const currentVideoID = getVideoIDFromURL(
-            (event.currentTarget as Navigation).currentEntry?.url ?? '',
-          );
-          const nextVideoID = getVideoIDFromURL(event.destination.url ?? '');
+        window.navigation.addEventListener(
+          'navigate',
+          (event) => {
+            const currentVideoID = getVideoIDFromURL(
+              (event.currentTarget as Navigation).currentEntry?.url ?? '',
+            );
+            const nextVideoID = getVideoIDFromURL(event.destination.url ?? '');
 
-          if (
-            nextVideoID &&
-            currentVideoID &&
-            (firstVideo || nextVideoID !== currentVideoID)
-          ) {
-            if (isReadyToCrossfade()) {
-              crossfade(() => {
+            if (
+              nextVideoID &&
+              currentVideoID &&
+              (firstVideo || nextVideoID !== currentVideoID)
+            ) {
+              if (isReadyToCrossfade()) {
+                crossfade(() => {
+                  cb(nextVideoID);
+                });
+              } else {
                 cb(nextVideoID);
-              });
-            } else {
-              cb(nextVideoID);
-              firstVideo = false;
+                firstVideo = false;
+              }
             }
-          }
-        });
+          },
+          { signal: pluginListeners.signal },
+        );
       };
 
       const createAudioForCrossfade = (url: string) => {
@@ -226,48 +251,77 @@ export default createPlugin<
           transitionAudio.unload();
         }
 
-        transitionAudio = new Howl({
+        const audio = new Howl({
           src: url,
           html5: true,
           volume: 0,
         });
-        syncVideoWithTransitionAudio();
+        transitionAudio = audio;
+        syncVideoWithTransitionAudio(audio);
       };
 
-      const syncVideoWithTransitionAudio = () => {
+      const syncVideoWithTransitionAudio = (audio: Howl) => {
         const video = document.querySelector('video')!;
+
+        // The video element is reused for every song: without removing the
+        // listeners of the previous song they pile up, and several faders
+        // end up fighting over the volume.
+        songListeners?.abort();
+        songListeners = new AbortController();
+        const { signal } = songListeners;
 
         const videoFader = new VolumeFader(video, {
           fadeScaling: this.config?.fadeScaling,
-          fadeDuration: this.config?.fadeInDuration,
+          fadeDuration: toFadeDuration(this.config?.fadeInDuration),
         });
 
-        transitionAudio.play();
-        transitionAudio.seek(video.currentTime);
+        audio.play();
+        audio.seek(video.currentTime);
 
-        video.addEventListener('seeking', () => {
-          transitionAudio.seek(video.currentTime);
-        });
+        video.addEventListener(
+          'seeking',
+          () => {
+            audio.seek(video.currentTime);
+          },
+          { signal },
+        );
 
-        video.addEventListener('pause', () => {
-          transitionAudio.pause();
-        });
+        video.addEventListener(
+          'pause',
+          () => {
+            audio.pause();
+          },
+          { signal },
+        );
 
-        video.addEventListener('play', () => {
-          transitionAudio.play();
-          transitionAudio.seek(video.currentTime);
+        video.addEventListener(
+          'play',
+          () => {
+            audio.play();
+            audio.seek(video.currentTime);
 
-          // Fade in
-          const videoVolume = video.volume;
-          video.volume = 0;
-          videoFader.fadeTo(videoVolume);
-        });
+            // Fade in
+            const videoVolume = video.volume;
+            video.volume = 0;
+            videoFader.fadeTo(videoVolume);
+          },
+          { signal },
+        );
 
         // Exit just before the end for the transition
         const transitionBeforeEnd = () => {
+          const { duration } = video;
+          const secondsBeforeEnd = this.config?.secondsBeforeEnd ?? 0;
+
+          // The duration is NaN (or 0) until the metadata is known and
+          // Infinity for live streams; a song shorter than the lead time
+          // would be skipped the moment it starts.
+          if (!Number.isFinite(duration) || duration <= secondsBeforeEnd) {
+            return;
+          }
+
           if (
-            video.currentTime >=
-              video.duration - (this.config?.secondsBeforeEnd ?? 0) &&
+            video.currentTime >= duration - secondsBeforeEnd &&
             isReadyToCrossfade()
           ) {
             video.removeEventListener('timeupdate', transitionBeforeEnd);
@@ -277,26 +331,28 @@ export default createPlugin<
           }
         };
 
-        video.addEventListener('timeupdate', transitionBeforeEnd);
+        video.addEventListener('timeupdate', transitionBeforeEnd, { signal });
       };
 
       const crossfade = (cb: () => void) => {
-        if (!isReadyToCrossfade()) {
+        if (!transitionAudio || !isReadyToCrossfade()) {
           cb();
           return;
         }
 
-        let resolveTransition: () => void;
-        waitForTransition = new Promise<void>((resolve) => {
-          resolveTransition = resolve;
-        });
-
         const video = document.querySelector('video')!;
 
+        // Created before waitForTransition is replaced: if this throws, the
+        // next song must not wait for a transition that never ends.
         const fader = new VolumeFader(transitionAudio._sounds[0]._node, {
           initialVolume: video.volume,
           fadeScaling: this.config?.fadeScaling,
-          fadeDuration: this.config?.fadeOutDuration,
+          fadeDuration: toFadeDuration(this.config?.fadeOutDuration),
+        });
+
+        let resolveTransition: () => void;
+        waitForTransition = new Promise<void>((resolve) => {
+          resolveTransition = resolve;
         });
 
         // Fade out the music
@@ -310,12 +366,20 @@ export default createPlugin<
       watchVideoIDChanges(async (videoID) => {
         await waitForTransition;
         const url = await getStreamURL(videoID);
-        if (!url) {
+        if (!url || stopped) {
           return;
         }
 
         createAudioForCrossfade(url);
       });
+
+      this.cleanup = () => {
+        stopped = true;
+        pluginListeners.abort();
+        songListeners?.abort();
+        transitionAudio?.unload();
+        transitionAudio = undefined;
+      };
     },
   },
 });

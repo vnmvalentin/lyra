@@ -17,6 +17,7 @@ import { APPLICATION_NAME, setLanguage, t } from '@/i18n';
 
 import * as config from './config';
 import { getAllMenuTemplate, loadAllMenuPlugins } from './loader/menu';
+import { accents, cleanLook, LOOK_CHANGED } from './lyra/options';
 import { restart } from './providers/app-controls';
 import { startingPages } from './providers/extracted-data';
 import promptOptions from './providers/prompt-options';
@@ -24,6 +25,17 @@ import promptOptions from './providers/prompt-options';
 import packageJson from '../package.json';
 
 export type MenuTemplate = Electron.MenuItemConstructorOptions[];
+
+/** Tells the page that the look was changed, it applies it at once. */
+const sendLook = (win: BrowserWindow) => {
+  win.webContents.send(
+    LOOK_CHANGED,
+    cleanLook(config.get('options.accent'), config.get('options.tabs')),
+  );
+};
+
+const SONG_REQUESTS_URL = 'https://vnmvalentin.de/tutorial/ytm-bot';
+const GITHUB_URL = 'https://github.com/vnmvalentin/lyra';
 
 // True only if in-app-menu was loaded on launch
 const inAppMenuActive = await config.plugins.isEnabled('in-app-menu');
@@ -158,6 +170,33 @@ export const mainMenuTemplate = async (
     {
       label: t('main.menu.options.label'),
       submenu: [
+        {
+          label: t('lyra.menu.look'),
+          submenu: [
+            {
+              label: t('lyra.menu.accent.label'),
+              submenu: accents.map((accent) => ({
+                label: t(`lyra.menu.accent.${accent}`),
+                type: 'radio',
+                checked: config.get('options.accent') === accent,
+                click() {
+                  config.set('options.accent', accent);
+                  sendLook(win);
+                },
+              })),
+            },
+            {
+              label: t('lyra.menu.tabs'),
+              type: 'checkbox',
+              checked: config.get('options.tabs'),
+              click(item: MenuItem) {
+                config.set('options.tabs', item.checked);
+                sendLook(win);
+              },
+            },
+          ],
+        },
+        { type: 'separator' },
         {
           label: t('main.menu.options.submenu.auto-update'),
           type: 'checkbox',
@@ -421,6 +460,10 @@ export const mainMenuTemplate = async (
                 checked: config.get('options.startAtLogin'),
                 click(item) {
                   config.setMenuOption('options.startAtLogin', item.checked);
+                  // right away, not only at the next start of the app
+                  if (app.isPackaged) {
+                    app.setLoginItemSettings({ openAtLogin: item.checked });
+                  }
                 },
               },
             ]
@@ -691,7 +734,19 @@ export const mainMenuTemplate = async (
     },
     {
       label: t('main.menu.about'),
-      submenu: [{ role: 'about' }],
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        {
+          // the companion app: song requests from Twitch chat into Lyra
+          label: t('main.menu.links.song-requests'),
+          click: () => shell.openExternal(SONG_REQUESTS_URL),
+        },
+        {
+          label: t('main.menu.links.github'),
+          click: () => shell.openExternal(GITHUB_URL),
+        },
+      ],
     },
   ];
 };

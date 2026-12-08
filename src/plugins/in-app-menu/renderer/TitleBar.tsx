@@ -13,8 +13,10 @@ import {
 import { css } from 'solid-styled-components';
 import { TransitionGroup } from 'solid-transition-group';
 
+import { t } from '@/i18n';
 import { cacheNoArgs } from '@/providers/decorators';
 
+import { CompactMenu } from './CompactMenu';
 import { IconButton } from './IconButton';
 import { MenuButton } from './MenuButton';
 import { Panel } from './Panel';
@@ -184,7 +186,33 @@ export type TitleBarProps = {
   enableController?: boolean;
   initialCollapsed?: boolean;
 };
+/**
+ * With the Lyra look the menu is one button in the top bar of the page and
+ * this row is not shown. Only where the window buttons come from the system
+ * (Windows): elsewhere this row also carries them or keeps room for them.
+ */
+const wantsCompactMenu = (props: TitleBarProps) =>
+  !props.isMacOS &&
+  !props.enableController &&
+  document.documentElement.hasAttribute('data-lyra');
+
 export const TitleBar = (props: TitleBarProps) => {
+  const [compact, setCompact] = createSignal(wantsCompactMenu(props));
+  // the look can be switched on and off while the app runs
+  const lookObserver = new MutationObserver(() =>
+    setCompact(wantsCompactMenu(props)),
+  );
+  lookObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-lyra'],
+  });
+  createEffect(() => {
+    // the stylesheet of the look takes the height of this row away
+    document.documentElement.toggleAttribute(
+      'data-lyra-compact-menu',
+      compact(),
+    );
+  });
   const [collapsed, setCollapsed] = createSignal(props.initialCollapsed);
   const [ignoreTransition, setIgnoreTransition] = createSignal(false);
   const [openTarget, setOpenTarget] = createSignal<HTMLElement | null>(null);
@@ -262,6 +290,14 @@ export const TitleBar = (props: TitleBarProps) => {
     setMenu(await refreshMenuItem(menuData, commandId));
   };
 
+  // The compact menu leaves out "View" and "Navigation": the top bar of the
+  // look does their job. Their shortcuts (zoom, reload, back) keep working,
+  // the entries stay part of the application menu itself.
+  const compactItems = () => {
+    const hidden = [t('main.menu.view.label'), t('main.menu.navigation.label')];
+    return (menu()?.items ?? []).filter((item) => !hidden.includes(item.label));
+  };
+
   const listener = (e: MouseEvent) => {
     setMouseY(e.clientY);
   };
@@ -321,9 +357,19 @@ export const TitleBar = (props: TitleBarProps) => {
 
   onCleanup(() => {
     window.removeEventListener('mousemove', listener);
+    lookObserver.disconnect();
+    document.documentElement.removeAttribute('data-lyra-compact-menu');
   });
 
   return (
+    <Show
+      fallback={
+        <CompactMenu label={t('lyra.shell.menu')}>
+          <PanelRenderer items={compactItems()} onClick={handleItemClick} />
+        </CompactMenu>
+      }
+      when={!compact()}
+    >
     <nav
       class={titleStyle()}
       data-macos={props.isMacOS}
@@ -440,5 +486,6 @@ export const TitleBar = (props: TitleBarProps) => {
         />
       </Show>
     </nav>
+    </Show>
   );
 };

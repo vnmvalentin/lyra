@@ -90,7 +90,7 @@ export const onPlayerApiReady = async (
     } else {
       const position = 'top: 10px; left: 10px;';
       const mainStyle =
-        'font-size: xxx-large; webkit-text-stroke: 1px black; font-weight: 600;';
+        'font-size: xxx-large; -webkit-text-stroke: 1px black; font-weight: 600;';
 
       $('#song-video')?.insertAdjacentHTML(
         'afterend',
@@ -258,6 +258,17 @@ export const onPlayerApiReady = async (
           return;
         }
 
+        // Typing in a text field must not change the volume.
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA')
+        ) {
+          return;
+        }
+
         switch (event.code) {
           case 'ArrowUp': {
             event.preventDefault();
@@ -279,6 +290,12 @@ export const onPlayerApiReady = async (
     changeVolume(toIncrease),
   );
   context.ipc.on('setVolume', (value: number) => setVolume(value));
+  // Relative change from outside (API server), in the same scale as the
+  // mouse wheel and the percentage display of this plugin.
+  context.ipc.on('peard:change-volume', (delta: number) => {
+    if (!Number.isFinite(delta)) return;
+    setVolume(Math.min(100, Math.max(0, api.getVolume() + delta)));
+  });
 
   await firstRun();
 };

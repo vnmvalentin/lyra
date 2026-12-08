@@ -1,3 +1,5 @@
+import type { LyraAccent } from '@/lyra/options';
+
 export interface WindowSizeConfig {
   width: number;
   height: number;
@@ -36,6 +38,10 @@ export interface DefaultConfig {
     usePodcastParticipantAsArtist: boolean;
     themes: string[];
     customWindowTitle?: string;
+    /** Lyra look: accent colour, see src/lyra/options.ts */
+    accent: LyraAccent;
+    /** Lyra look: opened pages as tabs in the top bar */
+    tabs: boolean;
   };
   'plugins': Record<string, unknown>;
 }
@@ -72,6 +78,8 @@ export const defaultConfig: DefaultConfig = {
     overrideUserAgent: false,
     usePodcastParticipantAsArtist: false,
     themes: [],
+    accent: 'teal',
+    tabs: false,
   },
   'plugins': {},
 };

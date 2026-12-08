@@ -58,7 +58,9 @@ export default createPlugin({
         )[option];
       }
 
-      setConfig(options);
+      // Only the changed fields: `options` was read when the menu was
+      // built and would write an outdated saved volume back.
+      setConfig(changedOptions);
     }
 
     // Helper function for globalShortcuts prompt

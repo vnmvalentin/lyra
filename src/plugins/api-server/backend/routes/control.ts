@@ -32,6 +32,12 @@ import type { BackendContext } from '@/types/contexts';
 import type { QueueResponse } from '@/types/music-player-desktop-internal';
 import type { Context } from 'hono';
 
+// `?amount=` of the relative volume routes; optional so that a plain POST
+// without any parameters works (e.g. from a Stream Deck button).
+const VolumeStepQuerySchema = z.object({
+  amount: z.coerce.number().min(1).max(100).default(5),
+});
+
 const routes = {
   previous: createRoute({
     method: 'post',
@@ -275,6 +281,36 @@ const routes = {
           },
         },
       },
+    },
+    responses: {
+      204: {
+        description: 'Success',
+      },
+    },
+  }),
+  volumeUp: createRoute({
+    method: 'post',
+    path: `/api/${API_VERSION}/volume/up`,
+    summary: 'volume up',
+    description:
+      'Raise the volume by `amount` percentage points (default 5), relative to the current volume',
+    request: {
+      query: VolumeStepQuerySchema,
+    },
+    responses: {
+      204: {
+        description: 'Success',
+      },
+    },
+  }),
+  volumeDown: createRoute({
+    method: 'post',
+    path: `/api/${API_VERSION}/volume/down`,
+    summary: 'volume down',
+    description:
+      'Lower the volume by `amount` percentage points (default 5), relative to the current volume',
+    request: {
+      query: VolumeStepQuerySchema,
     },
     responses: {
       204: {
@@ -569,6 +605,30 @@ const routes = {
 
 type PromiseOrValue<T> = T | Promise<T>;
 
+// How long a request waits for the renderer before answering without data.
+const RENDERER_RESPONSE_TIMEOUT_MS = 5000;
+
+/**
+ * Asks the renderer for a value and waits for its answer on `channel`.
+ * Resolves with `undefined` when the renderer does not answer in time
+ * (page still loading, reloading or crashed), so the HTTP request does not
+ * hang forever and the listener does not stay registered.
+ */
+const requestFromRenderer = <T>(channel: string, request: () => void) =>
+  new Promise<T | undefined>((resolve) => {
+    const listener = (_: unknown, value: T | undefined) => {
+      clearTimeout(timeout);
+      resolve(value);
+    };
+    const timeout = setTimeout(() => {
+      ipcMain.removeListener(channel, listener);
+      resolve(undefined);
+    }, RENDERER_RESPONSE_TIMEOUT_MS);
+
+    ipcMain.once(channel, listener);
+    request();
+  });
+
 export const register = (
   app: HonoApp,
   { window }: BackendContext<APIServerConfig>,
@@ -648,21 +708,13 @@ export const register = (
   });
 
   app.openapi(routes.getShuffleState, async (ctx) => {
-    const stateResponsePromise = new Promise<boolean>((resolve) => {
-      ipcMain.once(
-        'peard:get-shuffle-response',
-        (_, isShuffled: boolean | undefined) => {
-          return resolve(!!isShuffled);
-        },
-      );
-
-      controller.requestShuffleInformation();
-    });
-
-    const isShuffled = await stateResponsePromise;
+    const isShuffled = await requestFromRenderer<boolean>(
+      'peard:get-shuffle-response',
+      () => controller.requestShuffleInformation(),
+    );
 
     ctx.status(200);
-    return ctx.json({ state: isShuffled });
+    return ctx.json({ state: !!isShuffled });
   });
 
   app.openapi(routes.shuffle, (ctx) => {
@@ -690,6 +742,20 @@ export const register = (
     ctx.status(204);
     return ctx.body(null);
   });
+  app.openapi(routes.volumeUp, (ctx) => {
+    const { amount } = ctx.req.valid('query');
+    controller.changeVolume(amount);
+
+    ctx.status(204);
+    return ctx.body(null);
+  });
+  app.openapi(routes.volumeDown, (ctx) => {
+    const { amount } = ctx.req.valid('query');
+    controller.changeVolume(-amount);
+
+    ctx.status(204);
+    return ctx.body(null);
+  });
   app.openapi(routes.getVolumeState, async (ctx) => {
     ctx.status(200);
     return ctx.json(
@@ -711,21 +777,13 @@ export const register = (
   });
 
   app.openapi(routes.getFullscreenState, async (ctx) => {
-    const stateResponsePromise = new Promise<boolean>((resolve) => {
-      ipcMain.once(
-        'peard:set-fullscreen',
-        (_, isFullscreen: boolean | undefined) => {
-          return resolve(!!isFullscreen);
-        },
-      );
-
-      controller.requestFullscreenInformation();
-    });
-
-    const fullscreen = await stateResponsePromise;
+    const fullscreen = await requestFromRenderer<boolean>(
+      'peard:set-fullscreen',
+      () => controller.requestFullscreenInformation(),
+    );
 
     ctx.status(200);
-    return ctx.json({ state: fullscreen });
+    return ctx.json({ state: !!fullscreen });
   });
 
   const songInfo = async (ctx: Context) => {
@@ -747,15 +805,10 @@ export const register = (
 
   // Queue
   const queueInfo = async (ctx: Context) => {
-    const queueResponsePromise = new Promise<QueueResponse>((resolve) => {
-      ipcMain.once('peard:get-queue-response', (_, queue: QueueResponse) => {
-        return resolve(queue);
-      });
-
-      controller.requestQueueInformation();
-    });
-
-    const info = await queueResponsePromise;
+    const info = await requestFromRenderer<QueueResponse>(
+      'peard:get-queue-response',
+      () => controller.requestQueueInformation(),
+    );
 
     if (!info) {
       ctx.status(204);
@@ -769,15 +822,10 @@ export const register = (
   app.openapi(routes.queueInfo, queueInfo);
 
   app.openapi(routes.nextSongInfo, async (ctx) => {
-    const queueResponsePromise = new Promise<QueueResponse>((resolve) => {
-      ipcMain.once('peard:get-queue-response', (_, queue: QueueResponse) => {
-        return resolve(queue);
-      });
-
-      controller.requestQueueInformation();
-    });
-
-    const queue = await queueResponsePromise;
+    const queue = await requestFromRenderer<QueueResponse>(
+      'peard:get-queue-response',
+      () => controller.requestQueueInformation(),
+    );
 
     if (!queue?.items || queue.items.length === 0) {
       ctx.status(204);

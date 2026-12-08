@@ -56,6 +56,7 @@ export const backend = createBackend<BackendType, APIServerConfig>({
     );
 
     this.run(config);
+    this.oldConfig = config;
   },
   stop() {
     this.end();
@@ -195,6 +196,12 @@ export const backend = createBackend<BackendType, APIServerConfig>({
             };
 
       this.server = serve(serveOptions);
+      // Listen errors (port already in use, address not available) arrive
+      // as an event, not as an exception; without a listener they would
+      // crash the main process as an uncaught error.
+      this.server.on('error', (err) => {
+        console.error('[api-server] could not start the server:', err);
+      });
     } catch (err) {
       console.error(err);
     }

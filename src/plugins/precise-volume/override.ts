@@ -30,6 +30,16 @@ function overrideAddEventListener() {
 }
 
 export const overrideListener = () => {
+  // Only while the page is still loading and only once: after `load` the
+  // override would never be undone, and a second call would save the
+  // wrapper as the "original" and recurse endlessly.
+  if (
+    document.readyState === 'complete' ||
+    (Element.prototype as CustomElementPrototype)._addEventListener
+  ) {
+    return;
+  }
+
   overrideAddEventListener();
   // Restore original function after finished loading to avoid keeping Element.prototype altered
   window.addEventListener(

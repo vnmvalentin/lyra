@@ -50,7 +50,18 @@ export const renderer = createRenderer<
 
   async onPlayerApiReady(_: MusicPlayer, context) {
     this.options = await context.getConfig();
-    await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    // The permission is only needed so that device labels become readable.
+    // Without a microphone (or with it blocked in Windows) this rejects,
+    // and an open stream would keep the microphone indicator on.
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      });
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      console.warn('[custom-output-device] no microphone access', error);
+    }
     navigator.mediaDevices.ondevicechange = async () =>
       await updateDeviceList(context);
 

@@ -81,6 +81,12 @@ export const getSongControls = (win: BrowserWindow) => {
         win.webContents.send('peard:update-volume', volume);
       }
     },
+    // Relative change; the renderer adds it to the volume it currently has.
+    changeVolume: (delta: number) => {
+      if (Number.isFinite(delta)) {
+        win.webContents.send('peard:change-volume', delta);
+      }
+    },
     setFullscreen: (isFullscreen: ArgsType<boolean>) => {
       const isFullscreenValue = parseBooleanFromArgsType(isFullscreen);
       if (isFullscreenValue !== null) {

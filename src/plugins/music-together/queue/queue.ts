@@ -102,6 +102,29 @@ const getHeaderPayload = (() => {
   };
 })();
 
+/**
+ * The server answers in an order of its own (songs that are in the list
+ * twice come last). Bring the answer into the order that was asked for, so
+ * that every listener has the same song at the same place.
+ */
+const inOrderOf = (videoIds: string[], contents: QueueItem[]) => {
+  const byId = new Map<string, QueueItem[]>();
+  mapQueueItem((it) => it?.videoId, contents).forEach((id, index) => {
+    if (!id) return;
+    const list = byId.get(id) ?? [];
+    list.push(contents[index]);
+    byId.set(id, list);
+  });
+  const result: QueueItem[] = [];
+  for (const id of videoIds) {
+    const list = byId.get(id);
+    if (!list || list.length === 0) continue; // not playable here
+    // the same song again and the server sent it once: use a copy
+    result.push(list.length > 1 ? list.shift()! : structuredClone(list[0]));
+  }
+  return result;
+};
+
 export type QueueOptions = {
   videoList?: VideoData[];
   owner?: Profile;
@@ -174,8 +197,12 @@ export class Queue {
     );
     if (!response) return false;
 
-    const items = response.queueDatas.map((it) => it?.content).filter(Boolean);
-    if (!items) return false;
+    const items = inOrderOf(
+      videos.map((it) => it.videoId),
+      response.queueDatas
+        .map((it) => it?.content as QueueItem | undefined)
+        .filter((it): it is QueueItem => !!it),
+    );
 
     this.internalDispatch = true;
     this._videoList = this._videoList.map(
@@ -512,7 +539,12 @@ export class Queue {
     );
     if (!response) return false;
 
-    const items = response.queueDatas.map((it) => it.content);
+    const items = inOrderOf(
+      this._videoList.map((it) => it.videoId),
+      response.queueDatas
+        .map((it) => it?.content as QueueItem | undefined)
+        .filter((it): it is QueueItem => !!it),
+    );
 
     this.internalDispatch = true;
     this.queue?.dispatch({

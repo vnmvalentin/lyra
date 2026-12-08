@@ -1,0 +1,310 @@
+/* Listening stats: button in the top bar and the dialog.
+   Colours come from the Lyra look when it is on, with fallbacks otherwise. */
+#lyra-stats-button {
+  -webkit-app-region: no-drag;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ly-muted, #9aa0a8);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+#lyra-stats-button:hover {
+  color: var(--ly-text, #f2f3f5);
+  background: rgba(255, 255, 255, 0.08);
+}
+#lyra-stats-button:focus-visible,
+#lyra-stats button:focus-visible,
+.lyra-stats-column:focus-visible {
+  outline: 2px solid var(--ly-accent, #2ec4b6);
+  outline-offset: 2px;
+}
+#lyra-stats-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+#lyra-stats {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.6);
+  -webkit-app-region: no-drag;
+  font-family: var(--ly-font, 'Segoe UI', Roboto, sans-serif);
+  color: var(--ly-text, #f2f3f5);
+}
+.lyra-stats-panel {
+  width: min(980px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ly-surface, #16181b);
+  border: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  border-radius: var(--ly-radius, 14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+.lyra-stats-panel > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 16px 16px 24px;
+  border-bottom: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+}
+.lyra-stats-panel h2 {
+  margin: 0 auto 0 0;
+  font-family: var(--ly-font-display, inherit);
+  font-size: 20px;
+  font-weight: 700;
+}
+.lyra-stats-ranges {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--ly-bg, #0e0f11);
+  border-radius: 10px;
+}
+.lyra-stats-ranges button {
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--ly-muted, #9aa0a8);
+  border: none;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lyra-stats-ranges button:hover {
+  color: var(--ly-text, #f2f3f5);
+}
+.lyra-stats-ranges button[aria-selected='true'] {
+  background: var(--ly-raised, #1f2226);
+  color: var(--ly-text, #f2f3f5);
+}
+.lyra-stats-close {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ly-muted, #9aa0a8);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.lyra-stats-close:hover {
+  color: var(--ly-text, #f2f3f5);
+  background: rgba(255, 255, 255, 0.08);
+}
+.lyra-stats-close svg {
+  width: 18px;
+  height: 18px;
+}
+.lyra-stats-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 24px;
+}
+.lyra-stats-empty,
+.lyra-stats-note {
+  margin: 0;
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 14px;
+}
+.lyra-stats-empty {
+  padding: 48px 0;
+  text-align: center;
+}
+.lyra-stats-note {
+  margin-top: 20px;
+  font-size: 12px;
+}
+
+/* the four numbers */
+.lyra-stats-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.lyra-stats-tile {
+  padding: 16px;
+  background: var(--ly-raised, #1f2226);
+  border-radius: var(--ly-radius-sm, 10px);
+}
+.lyra-stats-tile-value {
+  font-family: var(--ly-font-display, inherit);
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lyra-stats-tile-label {
+  margin-top: 4px;
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 13px;
+}
+
+.lyra-stats-section {
+  margin-top: 24px;
+  min-width: 0;
+}
+.lyra-stats-section h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ly-muted, #9aa0a8);
+}
+
+/* listening time per day or month: one series in the accent colour, bars
+   on a common baseline with a small gap, the value on hover or focus */
+.lyra-stats-plot {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 180px;
+  padding-top: 28px;
+  box-sizing: border-box;
+}
+.lyra-stats-column {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  border-radius: 4px;
+  cursor: default;
+}
+.lyra-stats-bar {
+  flex: none;
+  min-height: 2px;
+  max-width: 28px;
+  width: 100%;
+  margin: 0 auto;
+  background: var(--ly-accent, #2ec4b6);
+  border-radius: 4px 4px 0 0;
+}
+.lyra-stats-bar.is-empty {
+  background: var(--ly-line, rgba(255, 255, 255, 0.09));
+}
+.lyra-stats-column:hover .lyra-stats-bar,
+.lyra-stats-column:focus .lyra-stats-bar {
+  filter: brightness(1.2);
+}
+.lyra-stats-axis {
+  flex: none;
+  height: 22px;
+  padding-top: 6px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: visible;
+}
+.lyra-stats-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  background: var(--ly-raised-2, #282c31);
+  border: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* top songs and top artists */
+.lyra-stats-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0 32px;
+}
+.lyra-stats-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lyra-stats-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  min-width: 0;
+}
+.lyra-stats-rank {
+  flex: none;
+  width: 20px;
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lyra-stats-cover {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background-color: var(--ly-raised, #1f2226);
+  background-size: cover;
+  background-position: center;
+}
+.lyra-stats-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lyra-stats-title,
+.lyra-stats-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lyra-stats-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lyra-stats-sub {
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 12px;
+}
+.lyra-stats-meter {
+  height: 3px;
+  margin-top: 3px;
+  background: var(--ly-line, rgba(255, 255, 255, 0.09));
+  border-radius: 999px;
+  overflow: hidden;
+}
+.lyra-stats-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--ly-accent, #2ec4b6);
+  border-radius: 999px;
+}
+.lyra-stats-time {
+  flex: none;
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

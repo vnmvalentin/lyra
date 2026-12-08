@@ -59,6 +59,7 @@ export const Popup = (props: PopupProps) => {
   popup.style.setProperty('pointer-events', 'none');
 
   document.body.append(popup);
+  let stopWatching = () => undefined as void;
 
   return {
     element: popup,
@@ -86,18 +87,25 @@ export const Popup = (props: PopupProps) => {
       popup.style.setProperty('opacity', '1');
       popup.style.setProperty('pointer-events', 'unset');
 
-      setTimeout(() => {
-        const onClose = (event: MouseEvent) => {
-          const isPopupClick = event
-            .composedPath()
-            .some((element) => element === popup);
-          if (!isPopupClick) {
-            this.dismiss();
-            document.removeEventListener('click', onClose);
-          }
-        };
-        document.addEventListener('click', onClose);
-      }, 16);
+      // A click outside closes the popup. The listener goes whenever the
+      // popup closes; left behind, it would close the popup again on the
+      // very click that opens it the next time.
+      stopWatching();
+      const onClose = (event: MouseEvent) => {
+        const isPopupClick = event
+          .composedPath()
+          .some((element) => element === popup);
+        if (!isPopupClick) this.dismiss();
+      };
+      const timer = setTimeout(
+        () => document.addEventListener('click', onClose),
+        16,
+      );
+      stopWatching = () => {
+        clearTimeout(timer);
+        document.removeEventListener('click', onClose);
+        stopWatching = () => undefined;
+      };
     },
     showAtAnchor(anchor: HTMLElement) {
       const { x, y } = anchor.getBoundingClientRect();
@@ -109,6 +117,7 @@ export const Popup = (props: PopupProps) => {
     },
 
     dismiss() {
+      stopWatching();
       popup.style.setProperty('opacity', '0');
       popup.style.setProperty('pointer-events', 'none');
     },

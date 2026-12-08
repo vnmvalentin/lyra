@@ -1,14 +1,20 @@
-import prompt from 'custom-electron-prompt';
-
 import { t } from '@/i18n';
 import { createAddToToastAction } from '@/plugins/utils/renderer';
-import promptOptions from '@/providers/prompt-options';
 import { createPlugin } from '@/utils';
 import { waitForElement } from '@/utils/wait-for-element';
 
 import { Connection, type ConnectionEventUnion } from './connection';
 import { Queue } from './queue';
 import style from './style.css?inline';
+import {
+  followHost,
+  notePong,
+  releasePlayback,
+  sendHostProgressNow,
+  setHostSender,
+  startPinging,
+  stopPinging,
+} from './sync';
 import settingHTML from './templates/setting.html?raw';
 import {
   getDefaultProfile,
@@ -50,7 +56,6 @@ export default createPlugin<
     api: AppElement | null;
     queue?: Queue;
     playerApi?: MusicPlayer;
-    showPrompt: (title: string, label: string) => Promise<string>;
     popups: {
       host: ReturnType<typeof createHostPopup>;
       guest: ReturnType<typeof createGuestPopup>;
@@ -73,7 +78,7 @@ export default createPlugin<
     ) => Promise<void>;
     videoStateChangeListener: () => Promise<void>;
     onHost: () => Promise<boolean>;
-    onJoin: () => Promise<boolean>;
+    onJoin: (id: string) => Promise<boolean>;
     onStop: () => void;
     putProfile: (id: string, profile?: Profile) => void;
     showSpinner: () => void;
@@ -89,16 +94,6 @@ export default createPlugin<
     enabled: false,
   },
   stylesheets: [style],
-  backend({ ipc }) {
-    ipc.handle('music-together:prompt', async (title: string, label: string) =>
-      prompt({
-        title,
-        label,
-        type: 'input',
-        ...promptOptions(),
-      }),
-    );
-  },
   renderer: {
     updateNext: false,
     ignoreChange: false,
@@ -114,7 +109,6 @@ export default createPlugin<
       spinner: HTMLElement;
     },
     profiles: {},
-    showPrompt: () => Promise.resolve(''),
     api: null,
 
     /* events */
@@ -144,6 +138,10 @@ export default createPlugin<
     },
 
     async videoStateChangeListener() {
+      if (this.connection?.mode === 'host') {
+        sendHostProgressNow();
+        return;
+      }
       if (this.connection?.mode !== 'guest') return;
       if (this.ignoreChange) return;
       if (this.permission !== 'all') return;
@@ -160,7 +158,7 @@ export default createPlugin<
 
     /* connection */
     async onHost() {
-      this.connection = new Connection();
+      this.connection = await Connection.create();
       const wait = await this.connection.waitForReady().catch(() => null);
       if (!wait) return false;
 
@@ -232,6 +230,15 @@ export default createPlugin<
             break;
           }
           case 'SET_INDEX': {
+            // A guest must not switch the song for everyone in host-only
+            // mode; send the host's current song back instead.
+            if (conn && this.permission === 'host-only') {
+              await this.connection?.broadcast('SET_INDEX', {
+                index: this.queue?.selectedIndex ?? 0,
+              });
+              return;
+            }
+
             this.queue?.setIndex(event.payload.index);
             await this.connection?.broadcast('SET_INDEX', {
               index: event.payload.index,
@@ -326,7 +333,6 @@ export default createPlugin<
             await this.connection?.broadcast('PERMISSION', this.permission);
             this.popups.guest.setPermission(this.permission);
             this.popups.host.setPermission(this.permission);
-            this.popups.setting.setPermission(this.permission);
             break;
           }
           case 'SYNC_QUEUE': {
@@ -365,6 +371,17 @@ export default createPlugin<
 
             break;
           }
+          case 'PING': {
+            // only to the guest who asked: it measures its clock against this
+            conn?.send({
+              type: 'PONG',
+              payload: { t: event.payload.t, hostTime: Date.now() },
+            });
+            break;
+          }
+          case 'PONG': {
+            break;
+          }
           case 'CONNECTION_CLOSED': {
             this.queue?.off(listener);
             break;
@@ -392,21 +409,24 @@ export default createPlugin<
       return true;
     },
 
-    async onJoin() {
-      this.connection = new Connection();
+    async onJoin(id: string) {
+      this.connection = await Connection.create();
+      // A failed or cancelled join must not leave the peer open: it would
+      // stay registered as "host" and the button would open the wrong menu.
+      const abort = () => {
+        this.connection?.disconnect();
+        return false;
+      };
+
       const wait = await this.connection.waitForReady().catch(() => null);
-      if (!wait) return false;
+      if (!wait) return abort();
 
       this.profiles = {};
 
-      const id = await this.showPrompt(
-        t('plugins.music-together.name'),
-        t('plugins.music-together.dialog.enter-host'),
-      );
-      if (typeof id !== 'string') return false;
-
-      const connection = await this.connection.connect(id).catch(() => false);
-      if (!connection) return false;
+      const connection = await this.connection
+        .connect(id.trim())
+        .catch(() => false);
+      if (!connection) return abort();
       this.connection.onConnections((connection) => {
         if (!connection?.open) {
           this.api?.handleAddToToastAction?.(
@@ -533,22 +553,41 @@ export default createPlugin<
             break;
           }
           case 'SYNC_PROGRESS': {
-            if (typeof event.payload?.progress === 'number') {
-              const currentTime = this.playerApi?.getCurrentTime() ?? 0;
-              if (Math.abs(event.payload.progress - currentTime) > 3)
-                this.playerApi?.seekTo(event.payload.progress);
-            }
-            if (this.playerApi?.getPlayerState() !== event.payload?.state) {
-              if (event.payload?.state === 2) this.playerApi?.pauseVideo();
-              if (event.payload?.state === 1) this.playerApi?.playVideo();
-            }
             if (typeof event.payload?.index === 'number') {
               const nowIndex = this.queue?.selectedIndex ?? 0;
+              let index = event.payload.index;
+              // The lists can differ by a song that is not playable for
+              // one of the two: go by the song, the place only breaks ties.
+              const wanted = event.payload.videoId;
+              const ids = this.queue?.flatItems.map((it) => it?.videoId) ?? [];
+              if (wanted && ids[index] !== wanted) {
+                let best = -1;
+                ids.forEach((id, at) => {
+                  if (
+                    id === wanted &&
+                    (best === -1 ||
+                      Math.abs(at - index) < Math.abs(best - index))
+                  ) {
+                    best = at;
+                  }
+                });
+                if (best !== -1) index = best;
+              }
 
-              if (nowIndex !== event.payload.index) {
-                this.queue?.setIndex(event.payload.index);
+              if (nowIndex !== index) {
+                // another song: its position is followed with the next report
+                this.queue?.setIndex(index);
+                break;
               }
             }
+            followHost(this.playerApi, event.payload);
+            break;
+          }
+          case 'PONG': {
+            notePong(event.payload.t, event.payload.hostTime);
+            break;
+          }
+          case 'PING': {
             break;
           }
           case 'PERMISSION': {
@@ -562,10 +601,9 @@ export default createPlugin<
             this.permission = event.payload;
             this.popups.guest.setPermission(this.permission);
             this.popups.host.setPermission(this.permission);
-            this.popups.setting.setPermission(this.permission);
 
             const permissionLabel = t(
-              `plugins.music-together.menu.permission.${this.permission}`,
+              `plugins.music-together.menu.permission-short.${this.permission}`,
             );
 
             this.api?.handleAddToToastAction?.(
@@ -646,6 +684,9 @@ export default createPlugin<
 
       await this.connection.broadcast('SYNC_PROFILE', undefined);
       await this.connection.broadcast('PERMISSION', undefined);
+      startPinging((t) => {
+        this.connection?.broadcast('PING', { t })?.catch(() => undefined);
+      });
 
       this.queue?.clear();
       this.queue?.syncQueueOwner();
@@ -660,6 +701,8 @@ export default createPlugin<
       if (this.connection?.mode !== 'disconnected') {
         this.connection?.disconnect();
       }
+      stopPinging();
+      releasePlayback();
       this.queue?.rollbackInjection();
       this.queue?.removeQueueOwner();
       if (this.rollbackInjector) {
@@ -668,12 +711,13 @@ export default createPlugin<
       }
 
       this.profiles = {};
-      this.popups.host.setUsers(Object.values(this.profiles));
-      this.popups.guest.setUsers(Object.values(this.profiles));
+      // The popups do not exist when start() could not inject its button.
+      this.popups.host?.setUsers(Object.values(this.profiles));
+      this.popups.guest?.setUsers(Object.values(this.profiles));
 
-      this.popups.host.dismiss();
-      this.popups.guest.dismiss();
-      this.popups.setting.dismiss();
+      this.popups.host?.dismiss();
+      this.popups.guest?.dismiss();
+      this.popups.setting?.dismiss();
     },
 
     /* methods */
@@ -722,29 +766,36 @@ export default createPlugin<
           return;
         }
 
-        const accountData = renderer.data as RawAccountData;
-        this.me = {
-          handleId:
-            accountData.channelHandle.runs[0].text ??
-            accountData.accountName.runs[0].text,
-          name: accountData.accountName.runs[0].text,
-          thumbnail: accountData.accountPhoto.thumbnails[0].url,
-        };
+        try {
+          // Accounts without a channel handle or photo lack these fields.
+          const accountData = renderer.data as Partial<RawAccountData>;
+          const name = accountData.accountName?.runs?.[0]?.text;
+          if (!name) throw new Error('no account name');
 
-        if (this.me.thumbnail) {
-          this.popups.host.setProfile(this.me.thumbnail);
-          this.popups.guest.setProfile(this.me.thumbnail);
-          this.popups.setting.setProfile(this.me.thumbnail);
+          const thumbnail = accountData.accountPhoto?.thumbnails?.[0]?.url ?? '';
+          this.me = {
+            handleId: accountData.channelHandle?.runs?.[0]?.text ?? name,
+            name,
+            thumbnail,
+          };
+
+          if (thumbnail) {
+            this.popups.host?.setProfile(thumbnail);
+            this.popups.guest?.setProfile(thumbnail);
+            this.popups.setting?.setProfile(thumbnail);
+          }
+        } catch (error) {
+          console.warn('Music Together: Cannot read account', error);
+          this.me = getDefaultProfile(this.connection?.id ?? '');
+        } finally {
+          accountButton.click(); // always close the account menu again
         }
-        accountButton?.click(); // close menu
       }, 0);
     },
     /* hooks */
 
     start({ ipc }) {
       this.ipc = ipc;
-      this.showPrompt = (title: string, label: string) =>
-        ipc.invoke('music-together:prompt', title, label) as Promise<string>;
       this.api = document.querySelector<AppElement>('ytmusic-app');
 
       /* setup */
@@ -772,147 +823,88 @@ export default createPlugin<
         spinner,
       };
 
-      this.stateInterval = window.setInterval(() => {
+      const sendProgress = () => {
         if (this.connection?.mode !== 'host') return;
         const index = this.queue?.selectedIndex ?? 0;
+        const video = document.querySelector('video');
 
         this.connection.broadcast('SYNC_PROGRESS', {
-          progress: this.playerApi?.getCurrentTime(),
+          // the element is exact; the player API rounds and lags a little
+          progress: video?.currentTime ?? this.playerApi?.getCurrentTime(),
           state: this.playerApi?.getPlayerState(),
           index,
+          videoId: this.queue?.flatItems[index]?.videoId,
+          sentAt: Date.now(),
         });
-      }, 1000);
+      };
+      setHostSender(sendProgress);
+      this.stateInterval = window.setInterval(sendProgress, 1000);
 
       /* UI */
+      const toast = (key: string, options: Record<string, string> = {}) =>
+        this.api?.handleAddToToastAction?.(
+          createAddToToastAction(t(`plugins.music-together.toast.${key}`, options)),
+        );
+      const copyId = () =>
+        navigator.clipboard
+          .writeText(this.connection?.id ?? '')
+          .then(() => toast('id-copied'))
+          .catch(() => toast('id-copy-failed'));
+
       const hostPopup = createHostPopup({
-        onItemClick: (id) => {
-          if (id === 'music-together-close') {
-            this.onStop();
-            this.api?.handleAddToToastAction?.(
-              createAddToToastAction(t('plugins.music-together.toast.closed')),
-            );
-            hostPopup.dismiss();
-          }
-
-          if (id === 'music-together-copy-id') {
-            navigator.clipboard
-              .writeText(this.connection?.id ?? '')
-              .then(() => {
-                this.api?.handleAddToToastAction?.(
-                  createAddToToastAction(
-                    t('plugins.music-together.toast.id-copied'),
-                  ),
-                );
-                hostPopup.dismiss();
-              })
-              .catch(() => {
-                this.api?.handleAddToToastAction?.(
-                  createAddToToastAction(
-                    t('plugins.music-together.toast.id-copy-failed'),
-                  ),
-                );
-                hostPopup.dismiss();
-              });
-          }
-
-          if (id === 'music-together-permission') {
-            if (this.permission === 'all') this.permission = 'host-only';
-            else if (this.permission === 'playlist') this.permission = 'all';
-            else if (this.permission === 'host-only')
-              this.permission = 'playlist';
-            this.connection?.broadcast('PERMISSION', this.permission);
-
-            hostPopup.setPermission(this.permission);
-            guestPopup.setPermission(this.permission);
-            settingPopup.setPermission(this.permission);
-
-            const permissionLabel = t(
-              `plugins.music-together.menu.permission.${this.permission}`,
-            );
-            this.api?.handleAddToToastAction?.(
-              createAddToToastAction(
-                t('plugins.music-together.toast.permission-changed', {
-                  permission: permissionLabel,
-                }),
-              ),
-            );
-            const item = hostPopup.items.find((it) => it?.element.id === id);
-            if (item?.type === 'item') {
-              item.setText(t('plugins.music-together.menu.set-permission'));
-            }
-          }
+        onCopyId: copyId,
+        onPermission: (permission) => {
+          if (permission === this.permission) return;
+          this.permission = permission;
+          this.connection?.broadcast('PERMISSION', permission);
+          hostPopup.setPermission(permission);
+          guestPopup.setPermission(permission);
+          toast('permission-changed', {
+            permission: t(
+              `plugins.music-together.menu.permission-short.${permission}`,
+            ),
+          });
+        },
+        onClose: () => {
+          this.onStop();
+          toast('closed');
         },
       });
       const guestPopup = createGuestPopup({
-        onItemClick: (id) => {
-          if (id === 'music-together-disconnect') {
-            this.onStop();
-            this.api?.handleAddToToastAction?.(
-              createAddToToastAction(
-                t('plugins.music-together.toast.disconnected'),
-              ),
-            );
-            guestPopup.dismiss();
-          }
+        onDisconnect: () => {
+          this.onStop();
+          toast('disconnected');
         },
       });
       const settingPopup = createSettingPopup({
-        onItemClick: async (id) => {
-          if (id === 'music-together-host') {
-            settingPopup.dismiss();
-            this.showSpinner();
-            const result = await this.onHost();
-            this.hideSpinner();
+        onHost: async () => {
+          settingPopup.dismiss();
+          this.showSpinner();
+          const result = await this.onHost();
+          this.hideSpinner();
 
-            if (result) {
-              navigator.clipboard
-                .writeText(this.connection?.id ?? '')
-                .then(() => {
-                  this.api?.handleAddToToastAction?.(
-                    createAddToToastAction(
-                      t('plugins.music-together.toast.id-copied'),
-                    ),
-                  );
-                  hostPopup.showAtAnchor(setting);
-                })
-                .catch(() => {
-                  this.api?.handleAddToToastAction?.(
-                    createAddToToastAction(
-                      t('plugins.music-together.toast.id-copy-failed'),
-                    ),
-                  );
-                  hostPopup.showAtAnchor(setting);
-                });
-            } else {
-              this.api?.handleAddToToastAction?.(
-                createAddToToastAction(
-                  t('plugins.music-together.toast.host-failed'),
-                ),
-              );
-            }
+          if (!result) {
+            toast('host-failed');
+            return;
           }
+          hostPopup.setId(this.connection?.id ?? '');
+          hostPopup.setPermission(this.permission);
+          await copyId();
+          hostPopup.showAtAnchor(setting);
+        },
+        onJoin: async (id) => {
+          settingPopup.dismiss();
+          this.showSpinner();
+          const result = await this.onJoin(id);
+          this.hideSpinner();
 
-          if (id === 'music-together-join') {
-            settingPopup.dismiss();
-            this.showSpinner();
-            const result = await this.onJoin();
-            this.hideSpinner();
-
-            if (result) {
-              this.api?.handleAddToToastAction?.(
-                createAddToToastAction(
-                  t('plugins.music-together.toast.joined'),
-                ),
-              );
-              guestPopup.showAtAnchor(setting);
-            } else {
-              this.api?.handleAddToToastAction?.(
-                createAddToToastAction(
-                  t('plugins.music-together.toast.join-failed'),
-                ),
-              );
-            }
+          if (!result) {
+            toast('join-failed');
+            return;
           }
+          settingPopup.clearJoin();
+          toast('joined');
+          guestPopup.showAtAnchor(setting);
         },
       });
       this.popups = {
@@ -921,9 +913,13 @@ export default createPlugin<
         setting: settingPopup,
       };
       setting.addEventListener('click', () => {
-        let popup = settingPopup;
-        if (this.connection?.mode === 'host') popup = hostPopup;
-        if (this.connection?.mode === 'guest') popup = guestPopup;
+        const mode = this.connection?.mode;
+        const popup =
+          mode === 'host'
+            ? hostPopup
+            : mode === 'guest'
+              ? guestPopup
+              : settingPopup;
 
         if (popup.isShowing()) popup.dismiss();
         else popup.showAtAnchor(setting);
@@ -947,8 +943,16 @@ export default createPlugin<
         this.videoStateChangeListener,
       );
       document.addEventListener('videodatachange', this.videoChangeListener);
+      // a jump on the timeline of the host reaches the guests at once
+      document
+        .querySelector('video')
+        ?.addEventListener('seeked', sendHostProgressNow);
     },
     stop() {
+      setHostSender(null);
+      document
+        .querySelector('video')
+        ?.removeEventListener('seeked', sendHostProgressNow);
       const dividers = Array.from(
         document.querySelectorAll('.music-together-divider'),
       );

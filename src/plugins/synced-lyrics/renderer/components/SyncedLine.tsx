@@ -125,7 +125,7 @@ export const SyncedLine = (props: SyncedLineProps) => {
           <div
             class="text-lyrics"
             ref={(div: HTMLDivElement) => {
-              // TODO: Investigate the animation, even though the duration is properly set, all lines have the same animation duration
+              // Read in style.css by `.text-lyrics` (glow / wobble duration)
               div.style.setProperty(
                 '--lyrics-duration',
                 `${props.line.duration / 1000}s`,

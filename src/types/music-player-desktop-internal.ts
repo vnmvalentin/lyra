@@ -3,6 +3,8 @@ import type { PlayerOverlays } from '@/types/player-api-events';
 
 export interface QueueResponse {
   items?: QueueItem[];
+  /** Upcoming autoplay suggestions, same item format as `items`. */
+  automixItems?: unknown[];
   autoPlaying?: boolean;
   continuation?: string;
 }

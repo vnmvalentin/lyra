@@ -1,6 +1,13 @@
 import { autoUpdate, offset, size } from '@floating-ui/dom';
 import { useFloating } from 'solid-floating-ui';
-import { createSignal, Match, onMount, Show, Switch } from 'solid-js';
+import {
+  createSignal,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from 'solid-js';
 import { type JSX } from 'solid-js/jsx-runtime';
 import { Portal } from 'solid-js/web';
 import { css } from 'solid-styled-components';
@@ -29,7 +36,7 @@ const itemStyle = cacheNoArgs(
     user-select: none;
     -webkit-user-drag: none;
 
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: background-color 0.06s linear;
 
     &:hover {
       background-color: rgba(255, 255, 255, 0.1);
@@ -123,8 +130,8 @@ const animationStyle = cacheNoArgs(() => ({
   `,
   enterActive: css`
     transition:
-      opacity 0.225s cubic-bezier(0.33, 1, 0.68, 1),
-      transform 0.225s cubic-bezier(0.33, 1, 0.68, 1);
+      opacity 0.08s cubic-bezier(0.33, 1, 0.68, 1),
+      transform 0.08s cubic-bezier(0.33, 1, 0.68, 1);
   `,
   exitTo: css`
     opacity: 0;
@@ -132,22 +139,14 @@ const animationStyle = cacheNoArgs(() => ({
   `,
   exitActive: css`
     transition:
-      opacity 0.225s cubic-bezier(0.32, 0, 0.67, 0),
-      transform 0.225s cubic-bezier(0.32, 0, 0.67, 0);
+      opacity 0.08s cubic-bezier(0.32, 0, 0.67, 0),
+      transform 0.08s cubic-bezier(0.32, 0, 0.67, 0);
   `,
 }));
 
-const getParents = (element: Element | null): (HTMLElement | null)[] => {
-  const parents: (HTMLElement | null)[] = [];
-  let now = element;
-
-  while (now) {
-    parents.push(now as HTMLElement | null);
-    now = now.parentElement;
-  }
-
-  return parents;
-};
+const OPEN_DELAY_MS = 70;
+const SWITCH_DELAY_MS = 60;
+const LEAVE_DELAY_MS = 300;
 
 type BasePanelItemProps = {
   name: string;
@@ -185,7 +184,6 @@ export const PanelItem = (props: PanelItemProps) => {
   const [toolTipOpen, setToolTipOpen] = createSignal(false);
   const [toolTip, setToolTip] = createSignal<HTMLElement | null>(null);
   const [anchor, setAnchor] = createSignal<HTMLElement | null>(null);
-  const [child, setChild] = createSignal<HTMLElement | null>(null);
 
   const position = useFloating({
     get elements() {
@@ -207,6 +205,62 @@ export const PanelItem = (props: PanelItemProps) => {
     ],
   });
 
+  // ---- submenu: when it opens and when it closes -------------------------
+  // One listener follows the pointer while the submenu is open. The submenu
+  // stays as long as the pointer is on this entry, in its panel or in a
+  // panel further down. Anywhere else it closes after a short grace period,
+  // so the way across the gap between entry and panel does not close it.
+  // (The version before kept adding listeners that were never removed on
+  // some paths; after that the submenu closed the moment it opened.)
+  let openTimer: ReturnType<typeof setTimeout> | undefined;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  let tracking = false;
+
+  const isInside = (element: Element | null) => {
+    if (!element || props.type !== 'submenu') return false;
+    if (anchor()?.contains(element)) return true;
+    const level = element.closest<HTMLElement>('[data-ytmd-sub-panel]')
+      ?.dataset.level;
+    if (level === undefined) return false;
+    const own = props.level.join('/');
+    return level === own || level.startsWith(`${own}/`);
+  };
+  const stopTracking = () => {
+    tracking = false;
+    document.removeEventListener('mousemove', onPointerMove);
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
+  };
+  const close = () => {
+    stopTracking();
+    setOpen(false);
+  };
+  function onPointerMove(event: MouseEvent) {
+    const target = event.target as Element | null;
+    if (isInside(target)) {
+      clearTimeout(closeTimer);
+      closeTimer = undefined;
+      return;
+    }
+    if (closeTimer !== undefined) return;
+    // on another entry the choice is clear, elsewhere the pointer may just
+    // be on its way to the panel
+    const onOtherItem = !!target?.closest(`.${itemStyle()}`);
+    closeTimer = setTimeout(
+      close,
+      onOtherItem ? SWITCH_DELAY_MS : LEAVE_DELAY_MS,
+    );
+  }
+  const startTracking = () => {
+    if (tracking) return;
+    tracking = true;
+    document.addEventListener('mousemove', onPointerMove);
+  };
+  onCleanup(() => {
+    clearTimeout(openTimer);
+    stopTracking();
+  });
+
   const handleHover = (event: MouseEvent) => {
     setToolTipOpen(true);
     event.target?.addEventListener(
@@ -218,63 +272,14 @@ export const PanelItem = (props: PanelItemProps) => {
     );
 
     if (props.type === 'submenu') {
-      const timer = setTimeout(() => {
+      clearTimeout(openTimer);
+      openTimer = setTimeout(() => {
         setOpen(true);
-
-        let mouseX = event.clientX;
-        let mouseY = event.clientY;
-        const onMouseMove = (event: MouseEvent) => {
-          mouseX = event.clientX;
-          mouseY = event.clientY;
-        };
-        document.addEventListener('mousemove', onMouseMove);
-
-        event.target?.addEventListener(
-          'mouseleave',
-          () => {
-            setTimeout(() => {
-              document.removeEventListener('mousemove', onMouseMove);
-              const parents = getParents(
-                document.elementFromPoint(mouseX, mouseY),
-              );
-
-              if (!parents.includes(child())) {
-                setOpen(false);
-              } else {
-                const onOtherHover = (event: MouseEvent) => {
-                  const parents = getParents(event.target as HTMLElement);
-                  const closestLevel =
-                    parents.find((it) => it?.dataset?.level)?.dataset.level ??
-                    '';
-                  const path = event.composedPath();
-
-                  const isOtherItem = path.some(
-                    (it) =>
-                      it instanceof HTMLElement &&
-                      it.classList.contains(itemStyle()),
-                  );
-                  const isChild = closestLevel.startsWith(
-                    props.level.join('/'),
-                  );
-
-                  if (isOtherItem && !isChild) {
-                    setOpen(false);
-                    document.removeEventListener('mousemove', onOtherHover);
-                  }
-                };
-                document.addEventListener('mousemove', onOtherHover);
-              }
-            }, 225);
-          },
-          { once: true },
-        );
-      }, 225);
-
+        startTracking();
+      }, OPEN_DELAY_MS);
       event.target?.addEventListener(
         'mouseleave',
-        () => {
-          clearTimeout(timer);
-        },
+        () => clearTimeout(openTimer),
         { once: true },
       );
     }
@@ -363,15 +368,17 @@ export const PanelItem = (props: PanelItemProps) => {
         <Panel
           anchor={anchor()}
           data-level={props.type === 'submenu' && props.level.join('/')}
-          offset={{ mainAxis: 8 }}
+          offset={{ mainAxis: 2 }}
           open={open()}
           placement={'right-start'}
-          ref={setChild}
         >
           {props.type === 'submenu' && props.children}
         </Panel>
       </Show>
-      <Show when={props.toolTip}>
+      {/* Built only while the pointer is on the entry. Before, every entry
+          of an opened menu kept a tooltip with its own position watcher
+          around: the plugin list alone set up some 45 of them at once. */}
+      <Show when={props.toolTip && toolTipOpen()}>
         <Portal>
           <div
             class={popupStyle()}

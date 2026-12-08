@@ -23,9 +23,11 @@ export const menu = async (
             'plugins.synced-lyrics.menu.preferred-provider.none.tooltip',
           ),
           type: 'radio',
-          checked: config.preferredProvider === undefined,
+          checked: !config.preferredProvider,
           click() {
-            ctx.setConfig({ preferredProvider: undefined });
+            // `undefined` is dropped when the config is merged, so the old
+            // choice would survive; `null` really overwrites it.
+            ctx.setConfig({ preferredProvider: null });
           },
         },
         ...providerNames.map(

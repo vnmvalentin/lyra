@@ -3,13 +3,61 @@ import type { LyricProvider, LyricResult, SearchSongInfo } from '../types';
 const preloadedStateRegex = /__PRELOADED_STATE__ = JSON\.parse\('(.*?)'\);/;
 const preloadHtmlRegex = /body":{"html":"(.*?)","children"/;
 
+// Lower case, without accents, bracketed additions ("(Remastered)",
+// "[Live]"), a "feat. ..." tail, spaces and punctuation.
+const normalise = (text?: string | null) =>
+  (text ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[([{].*?[)\]}]/g, ' ')
+    .replace(/\b(?:feat|ft|featuring)\b.*$/, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+
+const containsEither = (a: string, b: string) =>
+  a.length > 0 && b.length > 0 && (a.includes(b) || b.includes(a));
+
+/**
+ * The search always returns something, also for songs Genius does not have.
+ * Only accept a hit whose title and artist fit the song that was asked for.
+ */
+const isMatch = (
+  { title, alternativeTitle, artist }: SearchSongInfo,
+  hit: Result,
+) => {
+  const wantedTitles = [title, alternativeTitle].map(normalise);
+  const hitTitles = [hit.title, hit.title_with_featured].map(normalise);
+  const titleMatches = wantedTitles.some((wanted) =>
+    hitTitles.some((found) => containsEither(wanted, found)),
+  );
+  if (!titleMatches) return false;
+
+  // "A, B & C" is one artist field here but several artists on Genius
+  const wantedArtists = [artist, ...(artist ?? '').split(/[,&;]/)]
+    .map(normalise)
+    .filter(Boolean);
+  if (wantedArtists.length === 0) return true;
+
+  const hitArtists = [
+    hit.artist_names,
+    hit.primary_artist?.name,
+    ...(hit.primary_artists ?? []).map(({ name }) => name),
+    ...(hit.featured_artists ?? []).map(({ name }) => name),
+  ].map(normalise);
+
+  return wantedArtists.some((wanted) =>
+    hitArtists.some((found) => containsEither(wanted, found)),
+  );
+};
+
 export class LyricsGenius implements LyricProvider {
   public name = 'Genius';
   public baseUrl = 'https://genius.com';
   private domParser = new DOMParser();
 
   // prettier-ignore
-  async search({ title, artist }: SearchSongInfo): Promise<LyricResult | null> {
+  async search(songInfo: SearchSongInfo): Promise<LyricResult | null> {
+    const { title, artist } = songInfo;
     const query = new URLSearchParams({
       q: `${artist} ${title}`,
       page: '1',
@@ -45,7 +93,9 @@ export class LyricsGenius implements LyricProvider {
       },
     );
 
-    const closestHit = hits.at(0);
+    // Best ranked hit that really is this song; none -> no lyrics rather
+    // than the lyrics of a different song.
+    const closestHit = hits.find(({ result }) => isMatch(songInfo, result));
     if (!closestHit || closestHit.result.primary_artist.url === 'https://genius.com/artists/Deleted-artist') {
       return null;
     }
