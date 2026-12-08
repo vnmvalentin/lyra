@@ -23,6 +23,14 @@ import { selectors } from './utils';
 
 import type { LineLyrics, SyncedLyricsPluginConfig } from '../types';
 
+/**
+ * Tells the page that there is nothing to show for this song (no lyrics
+ * found, or the search failed), so the layout can give the room to
+ * something else.
+ */
+const markEmpty = (empty: boolean) =>
+  document.documentElement.toggleAttribute('data-lyrics-empty', empty);
+
 export const [isVisible, setIsVisible] = createSignal<boolean>(false);
 export const [config, setConfig] =
   createSignal<SyncedLyricsPluginConfig | null>(null);
@@ -195,11 +203,16 @@ export const LyricsRenderer = () => {
   createEffect(() => {
     const current = currentLyrics();
     if (!current) {
+      markEmpty(true);
       setChildren(() => [{ kind: 'NotFoundKaomoji' }]);
       return;
     }
 
     const { state, data, error } = current;
+    markEmpty(
+      state === 'error' ||
+        (state === 'done' && !data?.lines && !data?.lyrics),
+    );
 
     setChildren(() => {
       if (state === 'fetching') {

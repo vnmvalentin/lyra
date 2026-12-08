@@ -122,15 +122,38 @@ export class YTMusic implements LyricProvider {
     });
   }
 
-  private fetchBrowse(browseId: string) {
-    return fetch(this.PROXIED_ENDPOINT + 'browse?prettyPrint=false', {
-      headers,
-      method: 'POST',
-      body: JSON.stringify({
-        browseId,
-        context: { client },
-      }),
-    }).then((res) => res.json()) as Promise<BrowseData>;
+  private async fetchBrowse(browseId: string): Promise<Partial<BrowseData>> {
+    try {
+      const res = await fetch(
+        this.PROXIED_ENDPOINT + 'browse?prettyPrint=false',
+        {
+          headers,
+          method: 'POST',
+          body: JSON.stringify({
+            browseId,
+            context: { client },
+          }),
+        },
+      );
+      if (!res.ok) throw new Error(`proxy answered ${res.status}`);
+      return (await res.json()) as BrowseData;
+    } catch {
+      // The proxy is not ours and is often unreachable or rate limited. The
+      // page itself knows the lyrics too, only without the times.
+      const app = document.querySelector<MusicPlayerAppElement>('ytmusic-app');
+      if (!app) return {};
+      try {
+        const data = await app.networkManager.fetch<
+          Partial<BrowseData>,
+          { browseId: string }
+        >('/browse?prettyPrint=false', { browseId });
+        // a message here says that there are no lyrics
+        if (!data?.contents || data.contents.messageRenderer) return {};
+        return data;
+      } catch {
+        return {};
+      }
+    }
   }
 }
 

@@ -333,7 +333,12 @@ export const watchBar = () => {
     const lyrics = tabs[1];
     const hasLyrics =
       !!lyrics && lyrics.getAttribute('aria-disabled') !== 'true';
-    root.toggleAttribute('data-lyra-no-lyrics', !hasLyrics);
+    // nothing found for this song (set by the lyrics plugin): the room of
+    // the lyrics goes to cover and queue as well
+    root.toggleAttribute(
+      'data-lyra-no-lyrics',
+      !hasLyrics || root.hasAttribute('data-lyrics-empty'),
+    );
     if (!open || tabs.length === 0) return;
     const wanted = hasLyrics ? lyrics : tabs[0];
     if (!wanted.classList.contains('iron-selected')) wanted.click();
@@ -353,6 +358,10 @@ export const watchBar = () => {
       attributeFilter: ['aria-disabled'],
     });
   }
+  playerObserver.observe(root, {
+    attributes: true,
+    attributeFilter: ['data-lyrics-empty'],
+  });
   syncPlayer();
   undo.push(() => {
     playerObserver.disconnect();

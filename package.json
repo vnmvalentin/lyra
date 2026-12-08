@@ -3,7 +3,7 @@
   "name": "lyra",
   "desktopName": "app.lyra.desktop",
   "productName": "Lyra",
-  "version": "3.12.3",
+  "version": "3.12.4",
   "description": "Lyra - a desktop music player for YouTube Music, based on Pear Desktop",
   "main": "./dist/main/index.js",
   "type": "module",
