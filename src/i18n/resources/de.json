@@ -1113,6 +1113,8 @@
       "art-choose": "Eigenes Bild wählen …",
       "art-remove": "Eigenes Bild entfernen",
       "close-tab": "Tab schließen",
+      "duration-hours": "{{hours}} Std. {{minutes}} Min.",
+      "duration-minutes": "{{minutes}} Min.",
       "explore": "Entdecken",
       "home": "Start",
       "library": "Mediathek",

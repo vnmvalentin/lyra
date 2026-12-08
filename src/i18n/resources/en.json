@@ -1116,6 +1116,8 @@
       "art-choose": "Choose own picture …",
       "art-remove": "Remove own picture",
       "close-tab": "Close tab",
+      "duration-hours": "{{hours}} hr {{minutes}} min",
+      "duration-minutes": "{{minutes}} min",
       "explore": "Explore",
       "home": "Home",
       "library": "Library",

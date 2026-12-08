@@ -1487,6 +1487,17 @@ html[data-lyra] ytmusic-responsive-header-renderer ytmusic-toggle-button-rendere
 }
 /* the hint bubble "start playback": it is placed for the layout of the page
    and points somewhere else here */
+/* The page's loading line: above the header instead of hidden below it, so a
+   click on a playlist shows at once that something is on its way. */
+html[data-lyra] yt-page-navigation-progress {
+  z-index: 10000;
+  pointer-events: none;
+}
+
+html[data-lyra] yt-page-navigation-progress #progress {
+  background: var(--ly-accent) !important;
+}
+
 html[data-lyra] ytmusic-popup-container tp-yt-iron-dropdown:has(yt-bubble-hint-renderer) {
   display: none !important;
 }

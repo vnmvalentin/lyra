@@ -900,6 +900,83 @@ const collectPlaylistArt = (node: unknown, into: Record<string, string>) => {
   for (const value of Object.values(node)) collectPlaylistArt(value, into);
 };
 
+type HeadElement = HTMLElement & {
+  data?: { secondSubtitle?: { runs?: { text?: string }[] } };
+};
+type SongRowElement = HTMLElement & {
+  data?: {
+    fixedColumns?: {
+      musicResponsiveListItemFixedColumnRenderer?: {
+        text?: { runs?: { text?: string }[] };
+      };
+    }[];
+  };
+};
+
+/**
+ * The playing time YouTube writes into the head of a playlist is sometimes
+ * far off (56 minutes for 60 songs). Where every song of the playlist is on
+ * the page, the time is added up from the rows instead.
+ */
+const correctHeadDuration = () => {
+  const head = document.querySelector<HeadElement>(
+    'ytmusic-browse-response ytmusic-responsive-header-renderer',
+  );
+  const runs = head?.data?.secondSubtitle?.runs;
+  const spans = head?.querySelectorAll<HTMLElement>('.second-subtitle > span');
+  if (!runs || !spans || runs.length < 3 || spans.length !== runs.length) {
+    return;
+  }
+  const last = spans[spans.length - 1];
+  const original = runs[runs.length - 1].text ?? '';
+
+  const rows = [
+    ...document.querySelectorAll<SongRowElement>(
+      'ytmusic-browse-response ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer',
+    ),
+  ];
+  // "60 Titel": only when the page holds all of them (long playlists load
+  // their rows bit by bit)
+  const complete =
+    rows.length > 0 &&
+    runs
+      .slice(0, -1)
+      .some(
+        (run) =>
+          Number.parseInt((run.text ?? '').replace(/[.,\s]/g, ''), 10) ===
+          rows.length,
+      );
+  let seconds = 0;
+  let known = complete;
+  if (complete) {
+    for (const row of rows) {
+      const text =
+        row.data?.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer
+          ?.text?.runs?.[0]?.text ?? '';
+      if (!/^\d+(:\d{2}){1,2}$/.test(text)) {
+        known = false;
+        break;
+      }
+      seconds += text
+        .split(':')
+        .reduce((sum, part) => (sum * 60) + Number(part), 0);
+    }
+  }
+
+  let wanted = original;
+  if (known) {
+    const minutes = Math.round(seconds / 60);
+    wanted =
+      minutes >= 60
+        ? t('lyra.shell.duration-hours', {
+            hours: Math.floor(minutes / 60),
+            minutes: minutes % 60,
+          })
+        : t('lyra.shell.duration-minutes', { minutes });
+  }
+  if (last.textContent !== wanted) last.textContent = wanted;
+};
+
 const watchPlaylistArt = () => {
   // Every playlist in the sidebar gets its picture: the one set for it on
   // its page (pen on the cover), otherwise the collage of its first covers.
@@ -1114,7 +1191,10 @@ const watchPlaylistArt = () => {
     // the page builds its header a moment after the address changed
     headerTimers.forEach(clearTimeout);
     headerTimers = [0, 400, 1200, 3000].map((ms) =>
-      setTimeout(paintHeader, ms),
+      setTimeout(() => {
+        paintHeader();
+        correctHeadDuration();
+      }, ms),
     );
   };
   refreshPlaylistArt();
