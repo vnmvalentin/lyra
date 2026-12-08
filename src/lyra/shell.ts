@@ -11,10 +11,17 @@ import { FastAverageColor } from 'fast-average-color';
 
 import { t } from '@/i18n';
 
-type AppElement = HTMLElement & {
-  navigate?: (browseId: string) => void;
-  networkManager?: { fetch: (path: string, body: unknown) => Promise<unknown> };
-};
+import { watchBar } from './bar';
+import { app, icon } from './dom';
+import { refreshHome, refreshHomePlaylists, unmountHome } from './home';
+import {
+  applyOrder,
+  isPinned,
+  makeSideHead,
+  togglePin,
+  watchLibrary,
+} from './library';
+import { refreshPlaylistTools, unmountPlaylistTools } from './playlist';
 
 type Tab = {
   /** browse id the page is opened with, also the identity of the tab */
@@ -80,27 +87,6 @@ let openStrip: HTMLElement | null = null;
 let libraryButtons: HTMLElement[] = [];
 /** Set by watchPlaylistArt: loads the pictures again when they are old. */
 let refreshPlaylistArt: (() => void) | null = null;
-
-const app = () => document.querySelector<AppElement>('ytmusic-app');
-
-const icon = (path: string, filled = false) => {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  p.setAttribute('d', path);
-  if (filled) {
-    p.setAttribute('fill', 'currentColor');
-  } else {
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', 'currentColor');
-    p.setAttribute('stroke-width', '1.8');
-    p.setAttribute('stroke-linecap', 'round');
-    p.setAttribute('stroke-linejoin', 'round');
-  }
-  svg.append(p);
-  return svg;
-};
 
 type HistoryState = {
   command?: {
@@ -396,6 +382,7 @@ const sync = () => {
   lastPageId = id;
   if (moved) refreshPlaylistArt?.();
   render();
+  if (page.kind === 'fixed' && page.id === 'FEmusic_home') refreshHome();
 };
 
 const watchNavigation = () => {
@@ -495,44 +482,6 @@ const watchLinks = () => {
   cleanup.push(() => {
     document.removeEventListener('auxclick', onAuxOrCtrl, true);
     document.removeEventListener('click', onAuxOrCtrl, true);
-  });
-};
-
-/** The head card of a playlist or album takes a tint of its cover. */
-const watchHeadTint = () => {
-  const fac = new FastAverageColor();
-  const HEAD = 'ytmusic-responsive-header-renderer';
-
-  const onLoad = (event: Event) => {
-    const image = event.target;
-    if (!(image instanceof HTMLImageElement) || !image.src) return;
-    const head = image.closest<HTMLElement>(HEAD);
-    if (!head || !image.closest(`${HEAD} > .thumbnail`)) return;
-    const src = image.src;
-    fac
-      .getColorAsync(src, { algorithm: 'dominant' })
-      .then((color) => {
-        if (image.src !== src) return; // another page came in meanwhile
-        const [r, g, b] = color.value;
-        head.style.setProperty('--ly-head', `${r}, ${g}, ${b}`);
-      })
-      .catch(() => head.style.removeProperty('--ly-head'));
-  };
-  // "load" does not bubble; caught on the way down
-  document.addEventListener('load', onLoad, true);
-  // the page that is open already
-  document
-    .querySelectorAll<HTMLImageElement>(`${HEAD} > .thumbnail img`)
-    .forEach((image) => {
-      if (image.complete) onLoad({ target: image } as unknown as Event);
-    });
-
-  cleanup.push(() => {
-    document.removeEventListener('load', onLoad, true);
-    fac.destroy();
-    document
-      .querySelectorAll<HTMLElement>(HEAD)
-      .forEach((head) => head.style.removeProperty('--ly-head'));
   });
 };
 
@@ -1033,6 +982,10 @@ const watchPlaylistArt = () => {
         box.style.backgroundImage = image;
       }
     }
+    applyOrder();
+    if (document.documentElement.hasAttribute('data-lyra-home')) {
+      refreshHomePlaylists();
+    }
     paintHeader();
   };
 
@@ -1118,6 +1071,12 @@ const watchPlaylistArt = () => {
       });
       created.append(button);
     };
+    if (entry) {
+      add(
+        t(isPinned(playlistId) ? 'lyra.shell.unpin' : 'lyra.shell.pin'),
+        () => togglePin(playlistId),
+      );
+    }
     add(t('lyra.shell.art-choose'), () => chooseOwn(playlistId));
     if (ownArt[playlistId]) {
       add(t('lyra.shell.art-remove'), () =>
@@ -1194,6 +1153,10 @@ const watchPlaylistArt = () => {
       setTimeout(() => {
         paintHeader();
         correctHeadDuration();
+        refreshPlaylistTools();
+        if (document.documentElement.hasAttribute('data-lyra-home')) {
+          refreshHome();
+        }
       }, ms),
     );
   };
@@ -1286,7 +1249,7 @@ export const mountShell = () => {
     return button;
   };
   // heading of the sidebar, above the playlists
-  const sideLibrary = makeLibraryButton('lyra-library');
+  const sideLibrary = makeSideHead(() => navigate(LIBRARY_ID));
   // for small windows, where the page folds the sidebar away
   const topLibrary = makeLibraryButton('lyra-library-top');
   libraryButtons = [sideLibrary, topLibrary];
@@ -1336,11 +1299,11 @@ export const mountShell = () => {
   watchNavigation();
   watchLinks();
   watchCover();
-  watchHeadTint();
   watchSongMenu();
   watchVolume();
   watchNowPlaying();
   watchPlaylistArt();
+  cleanup.push(watchBar(), watchLibrary(), unmountPlaylistTools, unmountHome);
 
   mounted = true;
   activeId = null;

@@ -1123,7 +1123,23 @@
       "share": "Teilen",
       "remove-from-playlist": "Aus Playlist entfernen",
       "back": "Zurück",
-      "forward": "Vorwärts"
+      "forward": "Vorwärts",
+      "col-album": "Album",
+      "col-duration": "Dauer",
+      "col-title": "Titel",
+      "home-artists": "Meistgehört diese Woche",
+      "home-continue": "Weiterhören",
+      "home-recent": "Zuletzt gehört",
+      "library-collapse": "Mediathek einklappen",
+      "library-expand": "Mediathek aufklappen",
+      "new-playlist": "Neue Playlist",
+      "pin": "Oben anpinnen",
+      "player-close": "Zurück zur Liste",
+      "player-close-short": "Schließen",
+      "playlist-search": "In dieser Playlist suchen",
+      "queue": "Warteschlange",
+      "queue-close": "Warteschlange schließen",
+      "unpin": "Nicht mehr anpinnen"
     }
   }
 }

@@ -1126,7 +1126,23 @@
       "share": "Share",
       "remove-from-playlist": "Remove from playlist",
       "back": "Back",
-      "forward": "Forward"
+      "forward": "Forward",
+      "col-album": "Album",
+      "col-duration": "Length",
+      "col-title": "Title",
+      "home-artists": "Most played this week",
+      "home-continue": "Jump back in",
+      "home-recent": "Recently played",
+      "library-collapse": "Collapse library",
+      "library-expand": "Expand library",
+      "new-playlist": "New playlist",
+      "pin": "Pin to top",
+      "player-close": "Back to the list",
+      "player-close-short": "Close",
+      "playlist-search": "Search in this playlist",
+      "queue": "Queue",
+      "queue-close": "Close queue",
+      "unpin": "Unpin"
     }
   }
 }

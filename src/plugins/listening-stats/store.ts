@@ -15,6 +15,8 @@ export type SongMeta = {
   artist: string;
   album?: string;
   cover?: string;
+  /** when the song was heard last, in milliseconds */
+  last?: number;
 };
 
 type Data = {
@@ -43,6 +45,8 @@ export type Summary = {
   series: { key: string; seconds: number }[];
   topSongs: (SongMeta & { id: string; seconds: number; plays: number })[];
   topArtists: { name: string; seconds: number; plays: number }[];
+  /** the songs heard last, newest first; not limited to the range */
+  recent: (SongMeta & { id: string })[];
 };
 
 const SAVE_DELAY_MS = 30_000;
@@ -119,7 +123,7 @@ export const remember = (videoId: string, meta: SongMeta) => {
   ) {
     return;
   }
-  data.songs[videoId] = meta;
+  data.songs[videoId] = known?.last ? { ...meta, last: known.last } : meta;
   // only worth a write when the song is also in the history
   if (known) saveSoon();
 };
@@ -136,6 +140,8 @@ export const add = (addition: Addition) => {
     title: addition.title || videoId,
     artist: addition.artist || '',
   };
+
+  data.songs[videoId].last = Date.now();
 
   const today = (data.days[dayKey(new Date())] ??= {});
   const entry = (today[videoId] ??= [0, 0]);
@@ -220,6 +226,11 @@ export const summarize = (rangeDays: number): Summary => {
     .sort((a, b) => b[1][0] - a[1][0])
     .slice(0, TOP_COUNT)
     .map(([name, [seconds, count]]) => ({ name, seconds, plays: count }));
+  const recent = Object.entries(data.songs)
+    .filter(([, song]) => typeof song.last === 'number')
+    .sort((a, b) => (b[1].last ?? 0) - (a[1].last ?? 0))
+    .slice(0, TOP_COUNT)
+    .map(([id, song]) => ({ id, ...song }));
 
   return {
     totalSeconds,
@@ -231,5 +242,6 @@ export const summarize = (rangeDays: number): Summary => {
     series,
     topSongs,
     topArtists,
+    recent,
   };
 };

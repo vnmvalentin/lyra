@@ -18,9 +18,10 @@ html[data-lyra] {
   --ly-radius: 14px;
   --ly-radius-sm: 10px;
   --ly-gap: 10px;
-  --ly-bar-h: 72px;
+  --ly-bar-h: 84px;
   --ly-top-h: 56px; /* top bar with the tabs */
   --ly-side: 240px; /* library on the left */
+  --ly-queue-w: 320px; /* queue column on the right */
   --ly-scrollbar: 10px;
   --ly-font: 'Segoe UI Variable Text', 'Segoe UI', Roboto, sans-serif;
   --ly-font-display:
@@ -196,8 +197,8 @@ html[data-lyra] .lyra-library svg {
   flex: none;
   color: var(--ly-muted);
 }
-html[data-lyra] .lyra-library:hover svg,
-html[data-lyra] .lyra-library[aria-current='true'] svg {
+html[data-lyra] #lyra-library-top:hover svg,
+html[data-lyra] #lyra-library-top[aria-current='true'] svg {
   color: var(--ly-accent);
 }
 /* in the top bar only while the sidebar is folded away (small window) */
@@ -444,14 +445,14 @@ html[data-lyra] ytmusic-guide-renderer {
 }
 /* picture of the playlist (element from shell.ts) */
 html[data-lyra] ytmusic-guide-entry-renderer tp-yt-paper-item {
-  padding: 4px 10px !important;
-  gap: 12px;
-  min-height: 52px !important;
+  padding: 8px !important;
+  gap: 14px;
+  min-height: 60px !important;
 }
 html[data-lyra] .lyra-pl-art {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 8px;
   background-color: var(--ly-raised);
   background-size: cover;
@@ -531,13 +532,13 @@ html[data-lyra] ytmusic-guide-entry-renderer .subtitle {
 }
 
 /* --------------------------------------------------------------- player bar */
-/* One row over the whole width: the song on the left with a fixed width, so
-   nothing next to it moves when the title changes; then time and progress;
-   then everything that controls playback in one group on the right:
-   transport, the song menu, volume, and the way to the player page. The
-   wrappers of the page dissolve so that every control is an item of the same
-   row and takes its place by `order`. Nothing is positioned freely, so
-   nothing can lie on top of something else. */
+/* Two rows in the middle of the window: transport above, the timeline with
+   the two times below. The song stands on the left, the queue and the volume
+   on the right. The wrappers of the page dissolve, so every control is an
+   item of one grid and has its own cell; nothing is positioned freely, so
+   nothing can lie on top of something else. Both sides take the same room
+   (52 + 124 px fixed and one share each), which keeps the middle in the
+   middle of the window. */
 html[data-lyra] #player-bar-background {
   display: none !important;
 }
@@ -548,17 +549,19 @@ html[data-lyra] ytmusic-player-bar {
   width: auto !important;
   height: var(--ly-bar-h) !important;
   box-sizing: border-box;
-  display: flex !important;
+  display: grid !important;
+  grid-template-columns:
+    52px minmax(0, 1fr) 124px
+    minmax(0, 129px) 48px 48px 70px 48px 48px minmax(0, 129px)
+    minmax(0, 1fr) 36px 36px 104px;
+  grid-template-rows: 40px 18px;
+  row-gap: 4px;
+  align-content: center;
   align-items: center;
-  padding: 0 14px 0 16px !important;
-  /* a tint of the current cover, see shell.ts */
-  background: color-mix(
-    in srgb,
-    rgb(var(--ly-cover, 31, 34, 38)) 28%,
-    var(--ly-raised)
-  ) !important;
+  justify-items: center;
+  padding: 0 20px !important;
+  background: var(--ly-raised) !important;
   border-top: 1px solid var(--ly-line);
-  transition: background-color 0.5s;
   overflow: visible !important;
 }
 html[data-lyra] ytmusic-player-bar .left-controls,
@@ -568,29 +571,54 @@ html[data-lyra] ytmusic-player-bar .right-controls,
 html[data-lyra] ytmusic-player-bar .right-controls-buttons {
   display: contents !important;
 }
-html[data-lyra] ytmusic-player-bar yt-icon-button,
-html[data-lyra] ytmusic-player-bar tp-yt-paper-icon-button {
-  flex: none;
+/* the page's own way of folding controls into a fly-out menu, its time text
+   (shown as two times at the ends of the timeline, see shell.ts) and the
+   arrow to the player page (a click on the cover opens it) */
+html[data-lyra] ytmusic-player-bar .expand-button,
+html[data-lyra] ytmusic-player-bar #expanding-menu,
+html[data-lyra] ytmusic-player-bar .time-info,
+html[data-lyra] ytmusic-player-bar .toggle-player-page-button,
+html[data-lyra] ytmusic-player-bar #like-button-renderer {
+  display: none !important;
+}
+html[data-lyra] ytmusic-player-bar #hover-time-info {
+  position: absolute !important;
 }
 
 /* 1 the song */
 html[data-lyra] ytmusic-player-bar .thumbnail-image-wrapper {
-  order: 1;
-  flex: none;
-  width: 48px !important;
-  height: 48px !important;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  position: relative;
+  display: block !important;
+  width: 52px !important;
+  height: 52px !important;
   margin: 0 !important;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
 }
 html[data-lyra] ytmusic-player-bar img.image {
   display: block !important;
-  width: 48px !important;
-  height: 48px !important;
+  width: 52px !important;
+  height: 52px !important;
   border-radius: 8px !important;
   object-fit: cover;
 }
+/* the cover before, fading out over the new one (shell.ts) */
+html[data-lyra] .lyra-old-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  pointer-events: none;
+}
 html[data-lyra] ytmusic-player-bar .content-info-wrapper {
-  order: 2;
-  flex: 0 0 clamp(110px, 19vw, 280px);
+  grid-column: 2 / span 2;
+  grid-row: 1 / -1;
+  justify-self: stretch;
   min-width: 0 !important;
   max-width: none !important;
   margin: 0 16px 0 12px !important;
@@ -621,20 +649,46 @@ html[data-lyra] ytmusic-player-bar .byline {
 html[data-lyra] ytmusic-player-bar .byline > * {
   display: inline !important;
 }
+/* A line that is too long runs through (bar.ts): out on the left, in again
+   from the right. */
+html[data-lyra] ytmusic-player-bar .content-info-wrapper [data-lyra-run] {
+  text-overflow: clip !important;
+  min-width: 100% !important;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+}
+/* The menu of the song opens with a right click on the title or the cover.
+   Its button stays in the layout without being seen, because the menu opens
+   at the place of its button. */
+html[data-lyra] ytmusic-player-bar .middle-controls-buttons {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: start;
+  align-self: start;
+  width: 1px !important;
+  height: 1px !important;
+  margin: 0 !important;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 /* 2 transport */
 html[data-lyra] ytmusic-player-bar .shuffle {
-  order: 5;
+  grid-column: 5;
+  grid-row: 1;
 }
 html[data-lyra] ytmusic-player-bar .previous-button {
-  order: 6;
+  grid-column: 6;
+  grid-row: 1;
 }
 html[data-lyra] ytmusic-player-bar #play-pause-button {
-  order: 7;
-  width: 42px !important;
-  height: 42px !important;
-  padding: 9px !important;
-  margin: 0 6px !important;
+  grid-column: 7;
+  grid-row: 1;
+  width: 40px !important;
+  height: 40px !important;
+  padding: 8px !important;
+  margin: 0 !important;
   box-sizing: border-box;
   border-radius: 50%;
   background: var(--ly-accent);
@@ -655,17 +709,36 @@ html[data-lyra] ytmusic-player-bar #play-pause-button svg {
   fill: var(--ly-on-accent) !important;
 }
 html[data-lyra] ytmusic-player-bar .next-button {
-  order: 8;
+  grid-column: 8;
+  grid-row: 1;
 }
 html[data-lyra] ytmusic-player-bar .repeat {
-  order: 9;
+  grid-column: 9;
+  grid-row: 1;
+}
+/* podcasts: 10 seconds back and 30 forward take the place of shuffle and
+   repeat */
+html[data-lyra] ytmusic-player-bar .rewind-button {
+  grid-column: 5;
+  grid-row: 1;
+}
+html[data-lyra] ytmusic-player-bar .fast-forward-button {
+  grid-column: 9;
+  grid-row: 1;
+}
+html[data-lyra] ytmusic-player-bar:has(.rewind-button:not([hidden])) .shuffle,
+html[data-lyra] ytmusic-player-bar:has(.fast-forward-button:not([hidden])) .repeat {
+  display: none !important;
 }
 html[data-lyra] ytmusic-player-bar .previous-button,
 html[data-lyra] ytmusic-player-bar .next-button,
+html[data-lyra] ytmusic-player-bar .rewind-button,
+html[data-lyra] ytmusic-player-bar .fast-forward-button,
 html[data-lyra] ytmusic-player-bar .shuffle,
 html[data-lyra] ytmusic-player-bar .repeat,
+html[data-lyra] ytmusic-player-bar .captions,
 html[data-lyra] ytmusic-player-bar yt-icon-button.volume,
-html[data-lyra] ytmusic-player-bar .toggle-player-page-button {
+html[data-lyra] #lyra-queue-button {
   width: 36px !important;
   height: 36px !important;
   padding: 8px !important;
@@ -683,38 +756,34 @@ html[data-lyra] ytmusic-player-bar .next-button {
 }
 html[data-lyra] ytmusic-player-bar .previous-button:hover,
 html[data-lyra] ytmusic-player-bar .next-button:hover,
+html[data-lyra] ytmusic-player-bar .rewind-button:hover,
+html[data-lyra] ytmusic-player-bar .fast-forward-button:hover,
 html[data-lyra] ytmusic-player-bar .shuffle:hover,
 html[data-lyra] ytmusic-player-bar .repeat:hover,
+html[data-lyra] ytmusic-player-bar .captions:hover,
 html[data-lyra] ytmusic-player-bar yt-icon-button.volume:hover,
-html[data-lyra] ytmusic-player-bar .toggle-player-page-button:hover {
+html[data-lyra] #lyra-queue-button:hover {
   color: var(--ly-text) !important;
   background: rgba(255, 255, 255, 0.08);
 }
 html[data-lyra] ytmusic-player-bar[repeat-mode='ALL'] .repeat,
 html[data-lyra] ytmusic-player-bar[repeat-mode='ONE'] .repeat,
-html[data-lyra] ytmusic-player-bar[shuffle-on] .shuffle {
+html[data-lyra] ytmusic-player-bar[shuffle-on] .shuffle,
+html[data-lyra][data-lyra-queue] #lyra-queue-button {
   color: var(--ly-accent) !important;
 }
 
-/* 3 time and progress: takes all the room that is left */
-html[data-lyra] ytmusic-player-bar .time-info {
-  order: 3;
-  flex: none;
-  margin: 0 4px 0 4px !important;
-  font-size: 12px !important;
-  font-variant-numeric: tabular-nums;
-  color: var(--ly-muted) !important;
-  white-space: nowrap;
-}
+/* 3 the timeline below the transport, a time at each end (shell.ts) */
 html[data-lyra] ytmusic-player-bar #progress-bar {
-  order: 4;
+  grid-column: 4 / 11;
+  grid-row: 2;
+  justify-self: stretch;
   position: relative !important;
   inset: auto !important;
   transform: none !important;
-  flex: 1 1 120px;
-  min-width: 60px;
   width: auto !important;
-  margin-right: 32px !important;
+  min-width: 0;
+  margin: 0 36px 0 29px !important;
   --paper-slider-active-color: var(--ly-accent) !important;
   /* no grey bar for what is loaded ahead: it says nothing one acts on */
   --paper-slider-secondary-color: transparent !important;
@@ -723,35 +792,78 @@ html[data-lyra] ytmusic-player-bar #progress-bar {
   --paper-slider-knob-start-color: var(--ly-text) !important;
   --paper-slider-height: 4px;
 }
+html[data-lyra] .lyra-time {
+  grid-row: 2;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ly-muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+html[data-lyra] #lyra-time-now {
+  grid-column: 4;
+  justify-self: start;
+}
+html[data-lyra] #lyra-time-total {
+  grid-column: 10;
+  justify-self: end;
+}
+/* the sliders keep room for half a knob at each end; the line is as wide
+   as its cell instead */
+html[data-lyra] ytmusic-player-bar #progress-bar #sliderContainer,
+html[data-lyra] ytmusic-player-bar #volume-slider #sliderContainer {
+  width: 100% !important;
+  margin: 0 !important;
+}
 html[data-lyra] ytmusic-player-bar #progress-bar #sliderBar,
 html[data-lyra] ytmusic-player-bar #volume-slider #sliderBar {
   border-radius: 999px;
   overflow: hidden;
 }
 
-/* 4 menu of the song. Like and dislike are in that menu and on the player
-   page, they are not repeated here. */
-html[data-lyra] ytmusic-player-bar .middle-controls-buttons {
-  order: 10;
-  flex: none;
-  margin: 0 0 0 4px !important;
-  color: var(--ly-muted);
-  --yt-spec-icon-inactive: var(--ly-muted);
+/* 4 on the right: subtitles of a video and the speed of a podcast when the
+   page offers them, the queue, the volume */
+html[data-lyra] ytmusic-player-bar .captions,
+html[data-lyra] ytmusic-player-bar .playback-rate {
+  grid-column: 11;
+  grid-row: 1 / -1;
+  justify-self: end;
 }
-html[data-lyra] ytmusic-player-bar #like-button-renderer {
-  display: none !important;
+html[data-lyra] ytmusic-player-bar .exit-fullscreen-button {
+  grid-column: 11;
+  grid-row: 1 / -1;
+  justify-self: start;
 }
-
-/* 5 volume: a thin line that fills up, the knob shows while the pointer is
-   on it, and the line takes the accent colour */
+html[data-lyra] #lyra-queue-button {
+  grid-column: 12;
+  grid-row: 1 / -1;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+html[data-lyra] #lyra-queue-button svg {
+  width: 20px;
+  height: 20px;
+}
+html[data-lyra] #lyra-queue-button:focus-visible {
+  outline: 2px solid var(--ly-accent);
+  outline-offset: -2px;
+}
+/* volume: a thin line that fills up, the knob shows while the pointer is on
+   it, and the line takes the accent colour */
 html[data-lyra] ytmusic-player-bar yt-icon-button.volume {
-  order: 11;
+  grid-column: 13;
+  grid-row: 1 / -1;
 }
 html[data-lyra] ytmusic-player-bar #volume-slider {
-  order: 12;
-  flex: none;
-  width: 116px !important;
-  margin: 0 0 0 -8px !important;
+  grid-column: 14;
+  grid-row: 1 / -1;
+  justify-self: stretch;
+  width: auto !important;
+  min-width: 0;
+  margin: 0 0 0 2px !important;
   opacity: 1 !important;
   cursor: pointer;
   --paper-slider-height: 4px;
@@ -782,48 +894,103 @@ html[data-lyra] ytmusic-player-bar #volume-slider #sliderKnob,
 html[data-lyra] ytmusic-player-bar #volume-slider #primaryProgress {
   transition-property: opacity !important;
 }
-
-/* 6 the way to the player page */
-html[data-lyra] ytmusic-player-bar .toggle-player-page-button {
-  order: 13;
-  margin-left: 22px !important;
-}
-
-/* The page has its own way of folding these controls into a fly-out menu
-   on small windows. Here the row itself decides what fits: first the volume
-   line goes (the icon and the mouse wheel stay), then shuffle and repeat,
-   then the time. */
-html[data-lyra] ytmusic-player-bar .expand-button,
-html[data-lyra] ytmusic-player-bar #expanding-menu {
-  display: none !important;
-}
 html[data-lyra] ytmusic-player-bar .shuffle,
 html[data-lyra] ytmusic-player-bar .repeat,
 html[data-lyra] ytmusic-player-bar yt-icon-button.volume,
-html[data-lyra] ytmusic-player-bar #volume-slider,
-html[data-lyra] ytmusic-player-bar .thumbnail-image-wrapper {
+html[data-lyra] ytmusic-player-bar #volume-slider {
   display: block !important;
 }
+
+/* Smaller windows. The row itself decides what fits: first the volume line
+   goes (the icon and the mouse wheel stay), then the timeline gets shorter,
+   then the times, the queue and the volume go. Both sides keep the same
+   fixed room, so the middle stays in the middle. */
 @media (max-width: 1120px) {
+  html[data-lyra] ytmusic-player-bar {
+    grid-template-columns:
+      52px minmax(0, 1fr) 20px
+      minmax(0, 129px) 48px 48px 70px 48px 48px minmax(0, 129px)
+      minmax(0, 1fr) 36px 36px 0;
+  }
   html[data-lyra] ytmusic-player-bar #volume-slider {
     display: none !important;
   }
 }
 @media (max-width: 960px) {
-  html[data-lyra] ytmusic-player-bar .shuffle,
-  html[data-lyra] ytmusic-player-bar .repeat {
-    display: none !important;
+  html[data-lyra] ytmusic-player-bar {
+    grid-template-columns:
+      52px minmax(0, 1fr) 20px
+      minmax(0, 58px) 48px 48px 70px 48px 48px minmax(0, 58px)
+      minmax(0, 1fr) 36px 36px 0;
   }
 }
 @media (max-width: 780px) {
-  html[data-lyra] ytmusic-player-bar .time-info,
+  html[data-lyra] ytmusic-player-bar {
+    grid-template-columns:
+      52px minmax(0, 1fr) 0
+      minmax(0, 8px) 48px 48px 70px 48px 48px minmax(0, 8px)
+      0 0 0 0;
+    padding: 0 12px !important;
+  }
+  html[data-lyra] .lyra-time,
+  html[data-lyra] #lyra-queue-button,
+  html[data-lyra] ytmusic-player-bar .captions,
   html[data-lyra] ytmusic-player-bar yt-icon-button.volume {
     display: none !important;
+  }
+  /* no room for the queue column either; it is on the player page */
+  html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-app-layout[player-visible] > ytmusic-player-page {
+    display: none !important;
+  }
+  html[data-lyra] ytmusic-player-bar #progress-bar {
+    margin: 0 !important;
+  }
+}
+
+/* While a song loads the page swaps the play button for a spinner. The
+   button stays where it is; a ring around it shows only when loading takes
+   longer than a moment (resuming after a pause reports "loading" for a
+   quarter of a second although it plays). */
+html[data-lyra] ytmusic-player-bar #play-pause-button[hidden] {
+  display: block !important;
+}
+html[data-lyra] ytmusic-player-bar .spinner-container {
+  grid-column: 7;
+  grid-row: 1;
+  position: relative;
+  width: 40px !important;
+  height: 40px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible;
+  pointer-events: none;
+}
+html[data-lyra] ytmusic-player-bar .spinner-container[hidden] {
+  display: none !important;
+}
+html[data-lyra] ytmusic-player-bar .spinner-container tp-yt-paper-spinner-lite {
+  position: absolute;
+  inset: -5px;
+  width: 50px !important;
+  height: 50px !important;
+  margin: 0 !important;
+  --paper-spinner-color: var(--ly-accent);
+  --paper-spinner-stroke-width: 2px;
+  opacity: 0;
+  animation: lyra-spinner-late 0.15s linear 0.45s forwards;
+}
+@keyframes lyra-spinner-late {
+  to {
+    opacity: 1;
   }
 }
 
 /* -------------------------------------------------------------- player page */
-/* the page takes a light tint of the cover, like the bar below it */
+/* Three columns: the cover with title and artist, the lyrics, the queue.
+   The page keeps lyrics and queue in tabs; here the lyrics tab is the open
+   one (bar.ts) and the queue is laid next to it, so the tabs are not shown.
+   A song without lyrics gets the cover in the middle. The page takes a
+   light tint of the cover. */
 html[data-lyra] ytmusic-player-page {
   background: color-mix(
     in srgb,
@@ -832,18 +999,124 @@ html[data-lyra] ytmusic-player-page {
   ) !important;
   transition: background-color 0.5s;
 }
+html[data-lyra] #lyra-player-close,
+html[data-lyra] #lyra-queue-head button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ly-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+html[data-lyra] #lyra-player-close svg,
+html[data-lyra] #lyra-queue-head button svg {
+  width: 20px;
+  height: 20px;
+}
+html[data-lyra] #lyra-player-close:hover,
+html[data-lyra] #lyra-queue-head button:hover {
+  color: var(--ly-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-lyra] #lyra-player-close:focus-visible,
+html[data-lyra] #lyra-queue-head button:focus-visible {
+  outline: 2px solid var(--ly-accent);
+  outline-offset: -2px;
+}
+/* the way back from the player page: named, and Esc does the same */
+html[data-lyra] #lyra-player-close {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 16px 0 10px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ly-text);
+  font-family: var(--ly-font);
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-lyra] #lyra-player-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+html[data-lyra]:not([data-lyra-player]) #lyra-player-close,
+html[data-lyra] ytmusic-player-page[player-fullscreened] #lyra-player-close {
+  display: none;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-page > .content {
+  box-sizing: border-box;
+  padding: 56px 48px 0 !important;
+}
+/* the page covers the library as well: nothing but the song */
+html[data-lyra][data-lyra-player] ytmusic-player-page {
+  left: 0 !important;
+  width: 100vw !important;
+  z-index: 5 !important;
+}
+/* The cover column. Its layout is set here instead of left to the page,
+   which sizes the cover differently from account to account: the cover is
+   a square as wide as the column (a video keeps 16:9), smaller only when
+   the window is too low for it. */
+html[data-lyra][data-lyra-player] ytmusic-player-page #main-panel {
+  flex: 0 1 clamp(240px, 30vw, 380px) !important;
+  min-width: 0;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+}
+html[data-lyra][data-lyra-player][data-lyra-no-lyrics] ytmusic-player-page #main-panel {
+  flex: 1 1 0 !important;
+  align-items: center !important;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-page:not([player-fullscreened]) ytmusic-player#player {
+  flex: none !important;
+  width: min(100%, calc(100vh - 340px)) !important;
+  min-width: 160px;
+  height: auto !important;
+  aspect-ratio: 1 / 1;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-page:not([player-fullscreened]) ytmusic-player#player[video-mode] {
+  width: 100% !important;
+  aspect-ratio: 16 / 9;
+}
+html[data-lyra][data-lyra-player][data-lyra-no-lyrics] ytmusic-player-page:not([player-fullscreened]) ytmusic-player#player:not([video-mode]) {
+  width: min(100%, 420px, calc(100vh - 340px)) !important;
+}
 /* title and artist directly below the cover (element from shell.ts); the
    free room goes above the cover and below the text */
 html[data-lyra] #av-id ~ #player.ytmusic-player-page:not([player-ui-state='FULLSCREEN']) {
   margin-bottom: 0 !important;
+}
+/* cover and text stand in the middle of their column as one block */
+html[data-lyra][data-lyra-player] ytmusic-player-page:not([player-fullscreened]) #av-id ~ #player.ytmusic-player-page:not([player-ui-state='FULLSCREEN']) {
+  margin-top: 0 !important;
 }
 html[data-lyra] #lyra-now {
   flex: none;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  margin-bottom: auto;
-  padding: 18px 16px 0;
+  padding: 20px 0 0;
+  text-align: left;
+}
+html[data-lyra][data-lyra-no-lyrics] #lyra-now {
   text-align: center;
 }
 html[data-lyra] #lyra-now[hidden],
@@ -853,26 +1126,25 @@ html[data-lyra] ytmusic-player-page[player-fullscreened] #lyra-now {
 }
 html[data-lyra] .lyra-now-title {
   font-family: var(--ly-font-display);
-  font-size: 22px;
+  font-size: 28px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--ly-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 html[data-lyra] .lyra-now-artist {
-  margin-top: 4px;
-  font-size: 14px;
+  margin-top: 6px;
+  font-size: 15px;
   color: var(--ly-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 html[data-lyra] ytmusic-player {
-  border-radius: var(--ly-radius) !important;
+  border-radius: 16px !important;
   overflow: hidden;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
 }
 html[data-lyra] ytmusic-av-toggle,
 html[data-lyra] ytmusic-av-toggle .av-toggle {
@@ -889,43 +1161,69 @@ html[data-lyra] ytmusic-av-toggle[playback-mode='OMV_PREFERRED'] .video-button {
   background: var(--ly-text) !important;
   color: var(--ly-bg) !important;
 }
-/* The cover keeps a third of the width at most, the list of what comes
-   next gets the rest: its tabs fit and long titles are readable. */
-html[data-lyra] ytmusic-player-page #main-panel {
-  flex: 0 1 clamp(280px, 38%, 460px) !important;
-  min-width: 0;
+
+/* lyrics and queue: one area of two columns, each scrolls on its own */
+html[data-lyra] #side-panel {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  overflow: hidden;
 }
-html[data-lyra] ytmusic-player-page #side-panel {
+html[data-lyra] #side-panel tp-yt-paper-tabs {
+  display: none !important;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-page #side-panel {
   flex: 1 1 0 !important;
   width: auto !important;
   min-width: 0 !important;
-  max-width: 860px !important;
-  margin-left: 40px !important;
+  max-width: none !important;
+  margin: 0 0 0 56px !important;
 }
-html[data-lyra] ytmusic-player-page #side-panel tp-yt-paper-tab {
-  padding: 0 14px !important;
+html[data-lyra][data-lyra-player][data-lyra-no-lyrics] ytmusic-player-page #side-panel {
+  flex: 0 0 var(--ly-queue-w) !important;
 }
-/* queue / lyrics / related as one card */
-html[data-lyra] #side-panel {
-  background: var(--ly-raised) !important;
-  border: 1px solid var(--ly-line);
-  border-radius: var(--ly-radius);
-  padding: 4px 10px 0 !important;
-  margin-bottom: 14px;
-  overflow: hidden;
-}
-html[data-lyra] #side-panel tp-yt-paper-tabs,
-html[data-lyra] #side-panel ytmusic-tab-renderer,
-html[data-lyra] #side-panel #tabsContent {
+html[data-lyra] #side-panel #tab-renderer {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) var(--ly-queue-w);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: 56px;
+  height: 100% !important;
+  overflow: hidden !important;
   background: transparent !important;
 }
-html[data-lyra] #side-panel tp-yt-paper-tab {
-  font-weight: 600 !important;
-  letter-spacing: 0.02em;
-  color: var(--ly-muted) !important;
+html[data-lyra][data-lyra-no-lyrics] #side-panel #tab-renderer {
+  grid-template-columns: minmax(0, 1fr);
 }
-html[data-lyra] #side-panel tp-yt-paper-tab.iron-selected {
-  color: var(--ly-text) !important;
+/* the queue: shown whichever tab the page has open */
+html[data-lyra] #side-panel #tab-renderer > div:first-child {
+  display: block !important;
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+html[data-lyra][data-lyra-no-lyrics] #side-panel #tab-renderer > div:first-child {
+  grid-column: 1;
+}
+html[data-lyra] #side-panel #tab-renderer > :not(div:first-child) {
+  grid-column: 1;
+  grid-row: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+html[data-lyra][data-lyra-no-lyrics] #side-panel #tab-renderer > :not(div:first-child) {
+  display: none !important;
+}
+html[data-lyra] #side-panel #tab-renderer > .loading-spinner {
+  align-self: center;
+  justify-self: center;
+  overflow: visible;
+}
+html[data-lyra] #side-panel ytmusic-player-queue {
+  overflow: visible !important;
+  height: auto !important;
 }
 html[data-lyra] ytmusic-player-queue-item {
   border-bottom: 0 !important;
@@ -934,12 +1232,12 @@ html[data-lyra] ytmusic-player-queue-item {
   transition: background 0.12s;
 }
 html[data-lyra] ytmusic-player-queue-item:hover {
-  background: var(--ly-raised-2) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 html[data-lyra] ytmusic-player-queue-item[selected],
 html[data-lyra] ytmusic-player-queue-item[play-button-state='playing'],
 html[data-lyra] ytmusic-player-queue-item[play-button-state='paused'] {
-  background: var(--ly-raised-2) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
 }
 html[data-lyra] ytmusic-player-queue-item[selected] .song-title,
 html[data-lyra] ytmusic-player-queue-item[play-button-state='playing'] .song-title,
@@ -956,6 +1254,160 @@ html[data-lyra] ytmusic-player-queue-item .duration {
 html[data-lyra] ytmusic-player-queue-item img,
 html[data-lyra] ytmusic-player-queue-item .thumbnail {
   border-radius: 6px !important;
+}
+
+/* the bar below the player page: no song on the left (it stands below the
+   cover), larger transport, the colour of the page */
+html[data-lyra][data-lyra-player] {
+  --ly-bar-h: 116px;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-bar {
+  grid-template-columns:
+    52px minmax(0, 1fr) 124px
+    minmax(0, 198px) 52px 52px 88px 52px 52px minmax(0, 198px)
+    minmax(0, 1fr) 36px 36px 104px;
+  grid-template-rows: 56px 18px;
+  row-gap: 10px;
+  border-top: 0;
+  background: color-mix(
+    in srgb,
+    rgb(var(--ly-cover, 22, 24, 27)) 16%,
+    var(--ly-surface)
+  ) !important;
+  transition: background-color 0.5s;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-bar .thumbnail-image-wrapper,
+html[data-lyra][data-lyra-player] ytmusic-player-bar .content-info-wrapper,
+html[data-lyra][data-lyra-player] #lyra-queue-button {
+  visibility: hidden;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-bar #play-pause-button {
+  width: 56px !important;
+  height: 56px !important;
+  padding: 14px !important;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-bar #play-pause-button #button,
+html[data-lyra][data-lyra-player] ytmusic-player-bar #play-pause-button yt-icon,
+html[data-lyra][data-lyra-player] ytmusic-player-bar #play-pause-button svg {
+  width: 28px !important;
+  height: 28px !important;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-bar .spinner-container {
+  width: 56px !important;
+  height: 56px !important;
+}
+html[data-lyra][data-lyra-player] ytmusic-player-bar .spinner-container tp-yt-paper-spinner-lite {
+  width: 66px !important;
+  height: 66px !important;
+}
+@media (max-width: 960px) {
+  html[data-lyra][data-lyra-player] ytmusic-player-bar {
+    grid-template-columns:
+      0 minmax(0, 1fr) 0
+      minmax(0, 120px) 40px 40px 72px 40px 40px minmax(0, 120px)
+      minmax(0, 1fr) 0 0 0;
+  }
+  html[data-lyra][data-lyra-player] ytmusic-player-bar yt-icon-button.volume,
+  html[data-lyra][data-lyra-player] ytmusic-player-bar #volume-slider {
+    display: none !important;
+  }
+  html[data-lyra][data-lyra-player] ytmusic-player-page > .content {
+    padding: 52px 16px 0 !important;
+  }
+  html[data-lyra][data-lyra-player] ytmusic-player-page #side-panel {
+    margin-left: 20px !important;
+  }
+  html[data-lyra] #side-panel #tab-renderer {
+    column-gap: 20px;
+  }
+}
+
+/* ------------------------------------------------- the queue as a column */
+/* With the queue button of the bar the queue stands on the right of every
+   page. It is the queue of the player page itself: that page is shown as a
+   narrow column without its cover, the content gets narrower. */
+html[data-lyra] #lyra-queue-head {
+  display: none;
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-app-layout[player-visible] > ytmusic-player-page {
+  visibility: visible !important;
+  transform: none !important;
+  left: auto !important;
+  right: 0 !important;
+  bottom: var(--ly-bar-h) !important;
+  width: var(--ly-queue-w) !important;
+  height: auto !important;
+  background: var(--ly-surface) !important;
+  border-radius: var(--ly-radius) 0 0 0;
+  overflow: hidden;
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-app-layout[player-visible] > #content {
+  margin-right: calc(var(--ly-queue-w) + var(--ly-gap)) !important;
+}
+/* the page works out the width of its shelves from the window; the column
+   takes its share, and the side margins get smaller to make up for it */
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-app-layout[player-visible] {
+  --ytmusic-content-width: min(
+    calc(
+      100vw - 64px - var(--ytmusic-guide-width) - var(--ytmusic-scrollbar-width) -
+        var(--ly-queue-w) - var(--ly-gap)
+    ),
+    1478px
+  );
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-player-page > .content {
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 12px 6px 0 14px !important;
+  box-sizing: border-box;
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-player-page #main-panel {
+  display: none !important;
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-player-page #side-panel {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1 1 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100% !important;
+  margin: 0 !important;
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) #lyra-queue-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 4px 6px 4px;
+  font-family: var(--ly-font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ly-text);
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) #side-panel #tab-renderer {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto !important;
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) #side-panel #tab-renderer > div:first-child {
+  grid-column: 1;
+}
+html[data-lyra][data-lyra-queue]:not([data-lyra-player]) #side-panel #tab-renderer > :not(div:first-child) {
+  display: none !important;
+}
+@media (max-width: 900px) {
+  /* small window: the column lies over the page instead of squeezing it */
+  html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-app-layout[player-visible] > #content {
+    margin-right: 0 !important;
+  }
+  html[data-lyra][data-lyra-queue]:not([data-lyra-player]) ytmusic-app-layout[player-visible] {
+    --ytmusic-content-width: calc(
+      100vw - 32px - var(--ytmusic-guide-width) - var(--ytmusic-scrollbar-width)
+    );
+  }
 }
 
 /* -------------------------------------------------- browse pages and shelves */
@@ -1015,44 +1467,41 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-editable-play
   width: 100% !important;
   padding: 0 !important;
 }
-/* The head of a playlist or album is a card of its own: cover on the left,
-   then kind, name, owner, the facts as small labels, the description and the
-   buttons in one row. The card takes a tint of the cover (--ly-head, set in
-   shell.ts). */
+/* The head of a playlist or album stands on the sheet without a box: cover
+   on the left; next to it, at the lower edge of the cover, the kind, the
+   name, the owner, the facts in one line, the description and the buttons.
+   On a playlist the field that filters its songs stands on the right
+   (playlist.ts). */
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer {
   display: grid !important;
-  grid-template-columns: 184px minmax(0, 1fr);
-  grid-template-rows: auto auto auto auto 1fr auto;
-  column-gap: 28px;
+  grid-template-columns: 160px minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto auto auto auto auto auto;
+  column-gap: 24px;
   row-gap: 0;
   align-items: start;
   width: 100% !important;
   max-width: none !important;
   box-sizing: border-box;
-  margin: 24px 0 14px !important;
-  padding: 24px !important;
-  border: 1px solid var(--ly-line);
-  border-radius: var(--ly-radius);
-  background: color-mix(
-    in srgb,
-    rgb(var(--ly-head, 31, 34, 38)) 20%,
-    var(--ly-raised)
-  );
+  margin: 28px 0 20px !important;
+  padding: 0 !important;
+  border: 0;
+  background: none;
   text-align: left !important;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail {
   grid-column: 1;
   grid-row: 1 / -1;
-  width: 184px !important;
-  height: 184px !important;
+  align-self: end;
+  width: 160px !important;
+  height: 160px !important;
   margin: 0 !important;
-  border-radius: var(--ly-radius-sm);
+  border-radius: 12px;
   overflow: hidden;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail yt-img-shadow,
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail img {
-  width: 184px !important;
-  height: 184px !important;
+  width: 160px !important;
+  height: 160px !important;
   object-fit: cover;
 }
 /* the pen on the cover gives the playlist a picture of its own; it sits in
@@ -1060,12 +1509,12 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-he
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail-edit-button-wrapper {
   grid-column: 1;
   grid-row: 1 / -1;
-  align-self: start;
+  align-self: end;
   justify-self: end;
   position: static !important;
   width: auto !important;
   height: auto !important;
-  margin: 142px 6px 0 0 !important;
+  margin: 0 6px 6px 0 !important;
   z-index: 1;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail-edit-button-wrapper .thumbnail-edit-button {
@@ -1080,7 +1529,7 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-he
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .header-description,
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > ytmusic-description-shelf-renderer,
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > #action-buttons {
-  grid-column: 2;
+  grid-column: 2 / -1;
   min-width: 0;
   margin: 0 !important;
   justify-content: flex-start !important;
@@ -1088,7 +1537,7 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-he
 }
 /* kind of the page: "Playlist • Public • 2026" */
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .subtitle-wrapper {
-  grid-row: 1;
+  grid-row: 2;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer .subtitle {
   color: var(--ly-muted) !important;
@@ -1098,14 +1547,14 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-he
   text-transform: uppercase;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > h1 {
-  grid-row: 2;
-  margin: 6px 0 10px !important;
+  grid-row: 3;
+  margin: 8px 0 8px !important;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > h1 .title {
   font-family: var(--ly-font-display) !important;
-  font-size: 36px !important;
-  font-weight: 800 !important;
-  line-height: 1.12 !important;
+  font-size: 44px !important;
+  font-weight: 700 !important;
+  line-height: 1.08 !important;
   text-align: left !important;
   display: -webkit-box !important;
   -webkit-box-orient: vertical;
@@ -1115,14 +1564,12 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-he
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .facepile-container,
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .strapline {
-  grid-row: 3;
-}
-/* the facts (songs, length, views) as small labels instead of one line */
-html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .second-subtitle-container {
   grid-row: 4;
-  margin-top: 14px !important;
 }
+/* the facts (songs, length, views) in one quiet line */
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .second-subtitle-container {
+  grid-row: 5;
+  margin-top: 6px !important;
   height: auto !important;
   max-height: none !important;
   overflow: visible !important;
@@ -1131,62 +1578,111 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-he
   height: auto !important;
   max-height: none !important;
   overflow: visible !important;
-  display: flex !important;
-  flex-wrap: wrap;
-  gap: 6px;
-  color: var(--ly-text) !important;
-  font-size: 12px !important;
-  line-height: 1.3 !important;
-}
-html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer .second-subtitle > span {
-  padding: 4px 10px;
-  border: 1px solid var(--ly-line);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.18);
-  white-space: nowrap;
-}
-/* the dots between them */
-html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer .second-subtitle > span:nth-child(even) {
-  display: none;
+  color: var(--ly-muted) !important;
+  font-size: 14px !important;
+  line-height: 1.4 !important;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .header-description,
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > ytmusic-description-shelf-renderer {
-  grid-row: 5;
-  margin-top: 12px !important;
+  grid-row: 6;
+  margin-top: 6px !important;
   max-width: 720px;
 }
-/* play first, then the rest, at the bottom edge of the cover */
+html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer ytmusic-description-shelf-renderer .description {
+  text-align: left !important;
+}
+/* play first, then the rest as plain icons */
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > #action-buttons {
-  grid-row: 6;
-  align-self: end;
-  margin-top: 18px !important;
+  grid-row: 7;
+  grid-column: 2;
+  margin-top: 14px !important;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-wrap: nowrap;
+  gap: 2px;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > #action-buttons > ytmusic-play-button-renderer {
   order: -1;
-  --ytmusic-play-button-size: 52px;
+  --ytmusic-play-button-size: 48px;
   flex: none;
-  width: 52px !important;
-  min-width: 52px !important;
-  height: 52px !important;
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 48px !important;
   margin: 0 10px 0 0 !important;
   background: var(--ly-accent) !important;
+}
+html[data-lyra] ytmusic-responsive-header-renderer > #action-buttons > :not(ytmusic-play-button-renderer):not([is-toggled]),
+html[data-lyra] ytmusic-responsive-header-renderer > #action-buttons > :not(ytmusic-play-button-renderer):not([is-toggled]) .yt-spec-button-shape-next,
+html[data-lyra] ytmusic-responsive-header-renderer > #action-buttons > :not(ytmusic-play-button-renderer):not([is-toggled]) button {
+  background: transparent !important;
+}
+html[data-lyra] ytmusic-responsive-header-renderer > #action-buttons > :not(ytmusic-play-button-renderer):hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-radius: 50%;
+}
+/* filter of the playlist */
+/* it shares the row with the buttons and gives way to them */
+html[data-lyra] #lyra-pl-search {
+  grid-column: 2 / -1;
+  grid-row: 7;
+  justify-self: end;
+  align-self: center;
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(240px, calc(100% - 156px));
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--ly-raised);
+  color: var(--ly-muted);
+  cursor: text;
+  transition: border-color 0.15s;
+}
+html[data-lyra] #lyra-pl-search[hidden] {
+  display: none;
+}
+html[data-lyra] #lyra-pl-search:focus-within {
+  border-color: var(--ly-accent);
+}
+html[data-lyra] #lyra-pl-search svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+html[data-lyra] #lyra-pl-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ly-text);
+  font: inherit;
+  font-size: 13px;
+}
+html[data-lyra] #lyra-pl-search input::placeholder {
+  color: var(--ly-muted);
+}
+html[data-lyra] #lyra-pl-search input::-webkit-search-cancel-button {
+  filter: grayscale(1) brightness(2);
+  cursor: pointer;
 }
 html[data-lyra] ytmusic-two-column-browse-results-renderer > #secondary > ytmusic-section-list-renderer {
   padding-top: 0 !important;
   margin-top: 0 !important;
 }
-/* narrow window: smaller cover and name */
+/* narrow window: smaller cover and name, the filter in a row of its own */
 @media (max-width: 900px) {
   html[data-lyra] ytmusic-two-column-browse-results-renderer {
     padding: 0 16px !important;
   }
   html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer {
     grid-template-columns: 112px minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto auto auto auto auto auto;
     column-gap: 16px;
-    padding: 16px !important;
   }
   html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail,
   html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail yt-img-shadow,
@@ -1194,12 +1690,201 @@ html[data-lyra] ytmusic-two-column-browse-results-renderer > #secondary > ytmusi
     width: 112px !important;
     height: 112px !important;
   }
+  html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail {
+    grid-row: 1 / 8;
+  }
   html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > .thumbnail-edit-button-wrapper {
-    margin-top: 70px !important;
+    grid-row: 1 / 8;
   }
   html[data-lyra] ytmusic-two-column-browse-results-renderer ytmusic-responsive-header-renderer > h1 .title {
-    font-size: 24px !important;
+    font-size: 26px !important;
   }
+  html[data-lyra] #lyra-pl-search {
+    grid-column: 1 / -1;
+    grid-row: 8;
+    justify-self: stretch;
+    width: 100%;
+  }
+}
+
+/* The songs of a playlist: number, cover, title with the artist below it,
+   album, the buttons of the row (they show under the pointer, their room is
+   always kept so nothing moves), length. The headings above the list
+   (playlist.ts) use the same columns. */
+html[data-lyra] ytmusic-playlist-shelf-renderer #contents {
+  counter-reset: lyra-row;
+}
+html[data-lyra] #lyra-pl-cols,
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer {
+  display: grid !important;
+  grid-template-columns: 50px 48px minmax(0, 1fr) 34px 34px 40px 56px;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 12px 0 0 !important;
+}
+html[data-lyra] #lyra-pl-cols {
+  height: 34px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--ly-line);
+  color: var(--ly-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+html[data-lyra] .lyra-col-nr {
+  grid-column: 1;
+  padding-right: 14px;
+  text-align: right;
+}
+html[data-lyra] .lyra-col-title {
+  grid-column: 2;
+}
+/* stands above the album column inside the text of the rows */
+html[data-lyra] .lyra-col-album {
+  grid-column: 3;
+  padding-left: calc((100% - 16px) * 1.3 / 2.3 + 16px);
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer:not([data-lyra-album]) .lyra-col-album {
+  visibility: hidden;
+}
+html[data-lyra] .lyra-col-duration {
+  grid-column: 7;
+  text-align: right;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer {
+  height: 52px !important;
+  min-height: 0 !important;
+  margin: 0 0 2px !important;
+  counter-increment: lyra-row;
+  /* Long playlists: rows outside the window are neither laid out nor
+     painted until they scroll in. The layer per row that the app sets
+     elsewhere is not needed with it. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+  will-change: auto !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer[data-lyra-filtered] {
+  display: none !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer::before {
+  content: counter(lyra-row);
+  grid-column: 1;
+  grid-row: 1;
+  padding-right: 14px;
+  text-align: right;
+  color: var(--ly-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer[play-button-state='playing']::before,
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer[play-button-state='paused']::before,
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer[play-button-state='playing'] .title,
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer[play-button-state='paused'] .title {
+  color: var(--ly-accent) !important;
+}
+/* the handle for moving a song in an own playlist: in the room of the
+   number, at the left edge */
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > div:first-child:not(.left-items) {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .left-items {
+  grid-column: 2;
+  grid-row: 1;
+  width: 36px !important;
+  height: 36px !important;
+  margin: 0 !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .left-items ytmusic-thumbnail-renderer,
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .left-items yt-img-shadow,
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .left-items img {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 6px !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .flex-columns {
+  grid-column: 3;
+  grid-row: 1;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: center;
+  min-width: 0;
+  width: auto !important;
+  margin: 0 !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer:not([data-lyra-album]) ytmusic-responsive-list-item-renderer > .flex-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* a list where hardly a song names an album has no such column */
+html[data-lyra] ytmusic-playlist-shelf-renderer:not([data-lyra-album]) ytmusic-responsive-list-item-renderer .secondary-flex-columns > .flex-column:nth-child(n + 2) {
+  display: none !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .title-column {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  width: auto !important;
+  max-width: none !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .title {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .secondary-flex-columns {
+  display: contents !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .secondary-flex-columns > .flex-column {
+  min-width: 0;
+  width: auto !important;
+  max-width: none !important;
+  flex: none !important;
+  margin: 0 !important;
+  font-size: 13px !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .secondary-flex-columns > .flex-column:first-child {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 12px !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .secondary-flex-columns > .flex-column:nth-child(2) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+/* a third fact (views of a chart) has no column here */
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .secondary-flex-columns > .flex-column:nth-child(n + 3),
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer #stacked-layout-badges {
+  display: none !important;
+}
+/* the dot the page puts between artist and album */
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer .secondary-flex-columns > .flex-column::before {
+  content: none !important;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .lyra-row-share {
+  grid-column: 4;
+  grid-row: 1;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .lyra-row-remove {
+  grid-column: 5;
+  grid-row: 1;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > ytmusic-menu-renderer {
+  grid-column: 6;
+  grid-row: 1;
+  justify-self: center;
+}
+html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer > .fixed-columns {
+  grid-column: 7;
+  grid-row: 1;
+  justify-self: end;
+  width: auto !important;
+  margin: 0 !important;
+  color: var(--ly-muted) !important;
+  font-size: 13px !important;
+  font-variant-numeric: tabular-nums;
 }
 
 /* tiles */
@@ -1229,15 +1914,6 @@ html[data-lyra] ytmusic-responsive-list-item-renderer {
 }
 html[data-lyra] ytmusic-responsive-list-item-renderer:hover {
   background: var(--ly-raised) !important;
-}
-/* Long playlists: rows outside the window are neither laid out nor painted
-   until they scroll in. Measured on a 100 song playlist: 14 ms instead of
-   18 ms per frame while scrolling. The layer per row that the app sets
-   elsewhere is not needed with it. */
-html[data-lyra] ytmusic-playlist-shelf-renderer ytmusic-responsive-list-item-renderer {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 76px;
-  will-change: auto !important;
 }
 /* chips */
 html[data-lyra] ytmusic-chip-cloud-chip-renderer a,
@@ -1555,42 +2231,260 @@ html[data-lyra] #lyra-history button:focus-visible {
   outline-offset: -2px;
 }
 
-/* ---------------------------------------------------- loading in the bar */
-/* While a song loads the page swaps the play button for a spinner, which
-   landed next to the cover here. The button stays where it is; a ring around
-   it shows only when loading takes longer than a moment (resuming after a
-   pause reports "loading" for a quarter of a second although it plays). */
-html[data-lyra] ytmusic-player-bar #play-pause-button[hidden] {
-  display: block !important;
+/* ------------------------------------------------ library: heading and order */
+/* The heading (library.ts): fold the library to a strip of covers, the name
+   opens the library page, the plus makes a playlist. */
+html[data-lyra] #lyra-library {
+  gap: 2px;
+  padding: 0 10px 0 12px;
+  cursor: default;
 }
-html[data-lyra] ytmusic-player-bar .spinner-container {
-  order: 7;
-  position: relative;
+html[data-lyra] .lyra-side-toggle,
+html[data-lyra] .lyra-side-new {
   flex: none;
-  width: 0 !important;
-  height: 42px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: visible;
-  pointer-events: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ly-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    background 0.12s;
 }
-html[data-lyra] ytmusic-player-bar .spinner-container[hidden] {
+html[data-lyra] .lyra-side-toggle:hover,
+html[data-lyra] .lyra-side-new:hover {
+  color: var(--ly-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-lyra] .lyra-side-label {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--ly-muted);
+  font: inherit;
+  font-family: var(--ly-font);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.12s;
+}
+html[data-lyra] .lyra-side-label:hover,
+html[data-lyra] #lyra-library[aria-current='true'] .lyra-side-label {
+  color: var(--ly-text);
+}
+html[data-lyra] .lyra-side-toggle:focus-visible,
+html[data-lyra] .lyra-side-new:focus-visible,
+html[data-lyra] .lyra-side-label:focus-visible {
+  outline: 2px solid var(--ly-accent);
+  outline-offset: -2px;
+}
+/* the page's own "new playlist" button: the plus in the heading runs it */
+html[data-lyra] ytmusic-guide-section-renderer #buttons {
   display: none !important;
 }
-html[data-lyra] ytmusic-player-bar .spinner-container tp-yt-paper-spinner-lite {
-  position: absolute;
-  top: -5px;
-  right: 1px;
-  width: 52px !important;
-  height: 52px !important;
-  margin: 0 !important;
-  --paper-spinner-color: var(--ly-accent);
-  --paper-spinner-stroke-width: 2px;
-  opacity: 0;
-  animation: lyra-spinner-late 0.15s linear 0.45s forwards;
+/* The entries keep their place in the page and are sorted by a number
+   (library.ts): pinned ones first, then the order they were dragged to. */
+html[data-lyra] ytmusic-guide-section-renderer #items {
+  display: flex !important;
+  flex-direction: column;
 }
-@keyframes lyra-spinner-late {
-  to {
-    opacity: 1;
+html[data-lyra] ytmusic-guide-entry-renderer {
+  flex: none;
+  margin: 0 0 4px;
+}
+/* the own name below every own playlist says nothing */
+html[data-lyra] ytmusic-guide-entry-renderer[data-lyra-own] .subtitle {
+  display: none !important;
+}
+/* a line below the pinned ones */
+html[data-lyra] ytmusic-guide-entry-renderer[data-lyra-pin-last] {
+  margin-bottom: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ly-line);
+}
+html[data-lyra] ytmusic-guide-entry-renderer[data-lyra-dragging] {
+  opacity: 0.4;
+}
+html[data-lyra] ytmusic-guide-entry-renderer[data-lyra-drop='before'] tp-yt-paper-item {
+  box-shadow: 0 -2px 0 var(--ly-accent);
+}
+html[data-lyra] ytmusic-guide-entry-renderer[data-lyra-drop='after'] tp-yt-paper-item {
+  box-shadow: 0 2px 0 var(--ly-accent);
+}
+
+/* folded: a strip that shows the covers only */
+html[data-lyra][data-lyra-side='strip'] ytmusic-app:not([guide-collapsed]),
+html[data-lyra][data-lyra-side='strip'] ytmusic-app:not([guide-collapsed]) ytmusic-app-layout {
+  --ytmusic-guide-width: 72px !important;
+}
+html[data-lyra][data-lyra-side='strip'] ytmusic-app:not([guide-collapsed]) ytmusic-guide-renderer,
+html[data-lyra][data-lyra-side='strip'] ytmusic-app:not([guide-collapsed]) #lyra-library {
+  width: 72px !important;
+  min-width: 0 !important;
+}
+html[data-lyra][data-lyra-side='strip'] #lyra-library {
+  justify-content: center;
+  padding: 0;
+}
+html[data-lyra][data-lyra-side='strip'] .lyra-side-label,
+html[data-lyra][data-lyra-side='strip'] .lyra-side-new {
+  display: none;
+}
+html[data-lyra][data-lyra-side='strip'] ytmusic-guide-entry-renderer tp-yt-paper-item {
+  justify-content: center;
+  padding: 6px 0 !important;
+}
+html[data-lyra][data-lyra-side='strip'] ytmusic-guide-entry-renderer tp-yt-paper-item > :not(.lyra-pl-art) {
+  display: none !important;
+}
+html[data-lyra][data-lyra-side='strip'] ytmusic-guide-section-renderer #items.scroller {
+  scrollbar-gutter: auto;
+}
+html[data-lyra][data-lyra-side='strip'] ytmusic-guide-section-renderer #items.scroller::-webkit-scrollbar {
+  display: none;
+}
+html[data-lyra][data-lyra-side='strip'] ytmusic-guide-signin-promo-renderer {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------- start page */
+/* Above the shelves of the page (home.ts): the own playlists as tiles, the
+   songs heard last, the artists heard most this week. */
+html[data-lyra] #lyra-home {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  box-sizing: border-box;
+  /* as wide as the shelves of the page below it */
+  width: var(--ytmusic-content-width, 100%);
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 28px 0 8px;
+}
+html[data-lyra] #lyra-home[hidden],
+html[data-lyra]:not([data-lyra-home]) #lyra-home {
+  display: none;
+}
+html[data-lyra] #lyra-home h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--ly-text);
+}
+html[data-lyra] #lyra-home button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ly-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-lyra] #lyra-home button:focus-visible {
+  outline: 2px solid var(--ly-accent);
+  outline-offset: 2px;
+}
+html[data-lyra] #lyra-home .lyra-home-art {
+  display: block;
+  flex: none;
+  background-color: var(--ly-raised-2);
+  background-size: cover;
+  background-position: center;
+}
+html[data-lyra] #lyra-home span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-lyra] .lyra-home-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+html[data-lyra] #lyra-home .lyra-home-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 64px;
+  padding-right: 14px;
+  border-radius: var(--ly-radius-sm);
+  overflow: hidden;
+  background: var(--ly-raised);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.12s;
+}
+html[data-lyra] #lyra-home .lyra-home-tile:hover {
+  background: var(--ly-raised-2);
+}
+html[data-lyra] .lyra-home-tile .lyra-home-art {
+  width: 64px;
+  height: 64px;
+}
+html[data-lyra] .lyra-home-songs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 20px;
+}
+html[data-lyra] .lyra-home-song .lyra-home-art {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  margin-bottom: 10px;
+  border-radius: var(--ly-radius-sm);
+}
+html[data-lyra] .lyra-home-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+html[data-lyra] .lyra-home-by {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ly-muted);
+}
+/* one row: as many as fit */
+html[data-lyra] .lyra-home-artists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  height: 122px;
+  overflow: hidden;
+}
+html[data-lyra] #lyra-home .lyra-home-artist {
+  width: 88px;
+  text-align: center;
+}
+html[data-lyra] .lyra-home-artist .lyra-home-art {
+  width: 88px;
+  height: 88px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+}
+html[data-lyra] .lyra-home-artist .lyra-home-name {
+  font-size: 13px;
+  font-weight: 400;
+}
+html[data-lyra] .lyra-home-song:hover .lyra-home-art,
+html[data-lyra] .lyra-home-artist:hover .lyra-home-art {
+  filter: brightness(1.12);
+}
+@media (max-width: 900px) {
+  html[data-lyra] .lyra-home-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html[data-lyra] .lyra-home-songs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  html[data-lyra] .lyra-home-song:nth-child(n + 4) {
+    display: none;
   }
 }
