@@ -1,5 +1,6 @@
 appId: "app.lyra.desktop"
 productName: "Lyra"
+copyright: "Copyright © vnmvalentin. Based on Pear Desktop © th-ch and contributors (MIT)."
 files:
   - '!*'
   - dist

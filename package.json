@@ -10,9 +10,9 @@
   "license": "MIT",
   "repository": "vnmvalentin/lyra",
   "author": {
-    "name": "th-ch",
-    "email": "th-ch@users.noreply.github.com",
-    "url": "https://github.com/pear-devs/pear-desktop"
+    "name": "vnmvalentin",
+    "email": "vnmvalentin@users.noreply.github.com",
+    "url": "https://github.com/vnmvalentin/lyra"
   },
   "scripts": {
     "postinstall": "pnpm install-electron",
