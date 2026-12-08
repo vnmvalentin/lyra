@@ -671,7 +671,12 @@ const watchSongMenu = () => {
     button.append(svg);
     button.addEventListener('click', (event) => {
       event.stopPropagation();
-      const opener = menu.querySelector<HTMLElement>('button');
+      // The three dots, not the first button: in the rows of a playlist the
+      // like and dislike buttons come first in the menu element (hidden, but
+      // still there), and clicking those rated the song.
+      const opener = [...menu.querySelectorAll<HTMLElement>('button')].find(
+        (candidate) => !candidate.closest('#top-level-buttons'),
+      );
       if (!opener) return;
       // the entry lives in the menu of the row: open it unseen, take it
       endAuto();
