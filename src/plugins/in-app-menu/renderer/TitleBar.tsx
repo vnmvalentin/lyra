@@ -290,12 +290,25 @@ export const TitleBar = (props: TitleBarProps) => {
     setMenu(await refreshMenuItem(menuData, commandId));
   };
 
-  // The compact menu leaves out "View" and "Navigation": the top bar of the
+  // The settings page leaves out "View" and "Navigation": the top bar of the
   // look does their job. Their shortcuts (zoom, reload, back) keep working,
   // the entries stay part of the application menu itself.
   const compactItems = () => {
     const hidden = [t('main.menu.view.label'), t('main.menu.navigation.label')];
     return (menu()?.items ?? []).filter((item) => !hidden.includes(item.label));
+  };
+
+  // A click on the settings page: the entry runs in the main process, which
+  // turns its checkbox or radio over; the page then shows the menu anew.
+  // Switching a plugin on or off rebuilds the menu, announced by
+  // "refresh-in-app-menu" below.
+  const runFromPage = async (commandId: number) => {
+    try {
+      await window.ipcRenderer.invoke('peard:menu-event', commandId);
+    } finally {
+      await refetch();
+      setMenu(data() ?? null);
+    }
   };
 
   const listener = (e: MouseEvent) => {
@@ -364,9 +377,13 @@ export const TitleBar = (props: TitleBarProps) => {
   return (
     <Show
       fallback={
-        <CompactMenu label={t('lyra.shell.menu')}>
-          <PanelRenderer items={compactItems()} onClick={handleItemClick} />
-        </CompactMenu>
+        <CompactMenu
+          items={compactItems()}
+          label={t('lyra.settings.title')}
+          onRun={(commandId) => {
+            runFromPage(commandId).catch(() => undefined);
+          }}
+        />
       }
       when={!compact()}
     >

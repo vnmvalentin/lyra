@@ -43,6 +43,69 @@ export const iconButton = (
   return button;
 };
 
+type MenuItemElement = HTMLElement & {
+  data?: {
+    icon?: { iconType?: string };
+    defaultIcon?: { iconType?: string };
+  };
+};
+
+let entryTimer: ReturnType<typeof setInterval> | undefined;
+
+/** Ends a pending runMenuEntry; the menu then shows if it is open. */
+export const stopMenuEntry = () => {
+  clearInterval(entryTimer);
+  entryTimer = undefined;
+  document.documentElement.removeAttribute('data-lyra-menu-auto');
+};
+
+/**
+ * Runs one entry of a three-dots menu (a song row, the player bar) as if it
+ * was picked there: the menu opens unseen and the entry with this icon is
+ * clicked. Without such an entry the menu shows, so one sees what there is.
+ */
+export const runMenuEntry = (menu: Element, iconType: string) => {
+  // The three dots, not the first button: in the rows of a playlist the
+  // like and dislike buttons come first in the menu element (hidden, but
+  // still there), and clicking those rated the song.
+  const opener = [...menu.querySelectorAll<HTMLElement>('button')].find(
+    (candidate) => !candidate.closest('#top-level-buttons'),
+  );
+  if (!opener) return;
+  stopMenuEntry();
+  document.documentElement.setAttribute('data-lyra-menu-auto', '');
+  opener.click();
+  // The popup is shared and still holds the entries of the menu opened
+  // before: wait until it is open for this menu, then take the entry.
+  let tries = 0;
+  entryTimer = setInterval(() => {
+    tries += 1;
+    const dropdown = document.querySelector<HTMLElement>(
+      'ytmusic-popup-container tp-yt-iron-dropdown:has(ytmusic-menu-popup-renderer)',
+    );
+    const open =
+      dropdown &&
+      dropdown.style.display !== 'none' &&
+      dropdown.getAttribute('aria-hidden') !== 'true';
+    if (open && tries > 2) {
+      for (const item of dropdown.querySelectorAll<MenuItemElement>(
+        'ytmusic-menu-popup-renderer #items > *',
+      )) {
+        if (
+          (item.data?.icon?.iconType ?? item.data?.defaultIcon?.iconType) ===
+          iconType
+        ) {
+          stopMenuEntry();
+          item.click();
+          return;
+        }
+      }
+    }
+    // no such entry (or the menu never came): show what is there
+    if (tries > 40) stopMenuEntry();
+  }, 50);
+};
+
 /** A list of texts kept in the storage of the page. */
 export const readList = (key: string): string[] => {
   try {

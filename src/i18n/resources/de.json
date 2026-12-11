@@ -81,6 +81,7 @@
     "menu": {
       "about": "Über",
       "links": {
+        "about-app": "Version und Info",
         "github": "Lyra auf GitHub",
         "song-requests": "Song-Wünsche für Twitch (YTM-Bot)"
       },
@@ -1140,6 +1141,26 @@
       "queue": "Warteschlange",
       "queue-close": "Warteschlange schließen",
       "unpin": "Nicht mehr anpinnen"
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "close": "Schließen",
+      "tab": {
+        "general": "Allgemein",
+        "plugins": "Erweiterungen",
+        "about": "Über Lyra"
+      },
+      "app": "Programm",
+      "options": "Optionen",
+      "search": "Erweiterung suchen",
+      "filter": {
+        "all": "Alle",
+        "on": "An",
+        "off": "Aus"
+      },
+      "count": "{{on}} von {{total}} an",
+      "empty": "Keine Erweiterung passt zu „{{query}}“.",
+      "empty-filter": "In dieser Auswahl ist keine Erweiterung."
     }
   }
 }

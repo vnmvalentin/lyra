@@ -5,6 +5,7 @@ import { defaultInAppMenuConfig } from './constants';
 import { onMainLoad } from './main';
 import { onMenu } from './menu';
 import { onConfigChange, onPlayerApiReady, onRendererLoad } from './renderer';
+import settingsStyle from './settings.css?inline';
 import titlebarStyle from './titlebar.css?inline';
 
 export default createPlugin({
@@ -12,7 +13,7 @@ export default createPlugin({
   description: () => t('plugins.in-app-menu.description'),
   restartNeeded: true,
   config: defaultInAppMenuConfig,
-  stylesheets: [titlebarStyle],
+  stylesheets: [titlebarStyle, settingsStyle],
   menu: onMenu,
 
   backend: onMainLoad,

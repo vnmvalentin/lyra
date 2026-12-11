@@ -128,12 +128,24 @@ export const remember = (videoId: string, meta: SongMeta) => {
   if (known) saveSoon();
 };
 
+/** When the last addition came in (ms), to check the next one against. */
+let lastAddAt = 0;
+
 export const add = (addition: Addition) => {
   const { videoId, play } = addition;
-  const seconds = Number(addition.seconds);
+  const requested = Number(addition.seconds);
   if (typeof videoId !== 'string' || !videoId) return;
-  // one report covers a few seconds; anything else is a mistake of the sender
-  if (!Number.isFinite(seconds) || seconds < 0 || seconds > 120) return;
+  if (!Number.isFinite(requested) || requested < 0) return;
+  // A report usually covers 15 seconds, but in a hidden window the timers of
+  // the page run only about once a minute, or less while a game takes the
+  // computer. More than went by since the last report (at double speed)
+  // cannot have been heard; that much is kept instead of throwing the whole
+  // report away.
+  const now = Date.now();
+  const since = lastAddAt || now - process.uptime() * 1000;
+  const limit = ((now - since) / 1000) * 2 + 20;
+  lastAddAt = now;
+  const seconds = Math.min(requested, limit);
   if (seconds === 0 && !play) return;
 
   data.songs[videoId] ??= {

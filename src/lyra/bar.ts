@@ -9,15 +9,21 @@
  */
 import { t } from '@/i18n';
 
-import { iconButton } from './dom';
+import { iconButton, runMenuEntry } from './dom';
 
 const QUEUE_STORAGE_KEY = 'lyra-queue-open';
 /** Pixels per second of a line that runs through. */
 const RUN_SPEED = 32;
+/** How long after a click the player page may not open by itself. */
+const QUIET_MS = 4000;
+/** How long the last cover stays while the page has none for the new song. */
+const COVER_HOLD_MS = 6000;
 const ICONS = {
   queue: 'M4 6h12M4 11h12M4 16h7M16 14v6l5-3z',
   close: 'M6 6l12 12M18 6L6 18',
   down: 'M6 9l6 6 6-6',
+  addToPlaylist: 'M4 7h11M4 12h11M4 17h7M18 13v8M14 17h8',
+  share: 'M13 5l7 6.5-7 6.5v-4c-5 0-7.5 1.5-9 4.5.5-6 3.5-9.5 9-10z',
 };
 
 const fadeIn = (element: Element | null | undefined) => {
@@ -30,7 +36,11 @@ const fadeIn = (element: Element | null | undefined) => {
   );
 };
 
-/** Lays the cover from before over the new one and lets it fade away. */
+/**
+ * Lays the cover from before over the new one and lets it fade away once the
+ * new one has arrived. While the new one has no address yet, the old one
+ * stays for up to COVER_HOLD_MS.
+ */
 const crossFade = (image: HTMLImageElement, oldSrc: string) => {
   const holder = image.parentElement;
   if (!holder || !oldSrc) return;
@@ -54,9 +64,18 @@ const crossFade = (image: HTMLImageElement, oldSrc: string) => {
     fade.onfinish = remove;
     fade.oncancel = remove;
   };
+  if (!image.getAttribute('src')) {
+    // replaced by the next cross fade as soon as the address comes
+    setTimeout(start, COVER_HOLD_MS);
+    return;
+  }
   // the old picture stays until the new one has arrived
-  if (image.complete) start();
-  else image.addEventListener('load', start, { once: true });
+  if (image.complete) {
+    start();
+  } else {
+    image.addEventListener('load', start, { once: true });
+    image.addEventListener('error', start, { once: true });
+  }
   // a picture that never arrives must not keep the old one forever
   setTimeout(start, 2500);
 };
@@ -150,6 +169,30 @@ export const watchBar = () => {
     root.removeAttribute('data-lyra-queue');
   });
 
+  // --- add to a playlist and share, left of the queue button: both run the
+  // entry of the song's own menu, so the page's dialogs open as usual
+  const songMenu = () =>
+    bar.querySelector('.middle-controls-buttons ytmusic-menu-renderer');
+  const actions = document.createElement('div');
+  actions.id = 'lyra-song-actions';
+  const actionButton = (path: string, label: string, iconType: string) =>
+    iconButton(path, label, (event) => {
+      // a click on the bar itself opens the player page
+      event.stopPropagation();
+      const menu = songMenu();
+      if (menu) runMenuEntry(menu, iconType);
+    });
+  actions.append(
+    actionButton(
+      ICONS.addToPlaylist,
+      t('lyra.shell.add-to-playlist'),
+      'ADD_TO_PLAYLIST',
+    ),
+    actionButton(ICONS.share, t('lyra.shell.share'), 'SHARE'),
+  );
+  bar.append(actions);
+  undo.push(() => actions.remove());
+
   // --- right click on the song: its menu
   const onContextMenu = (event: MouseEvent) => {
     const target = event.target as Element | null;
@@ -174,15 +217,32 @@ export const watchBar = () => {
   undo.push(() => bar.removeEventListener('contextmenu', onContextMenu));
 
   // --- cover and title fade over when the song changes
+  // The address as written in the element: an empty one reads as the
+  // address of the page through .src, which as a picture is a broken one.
   let lastCover =
-    bar.querySelector<HTMLImageElement>('img.image')?.currentSrc ?? '';
+    bar.querySelector<HTMLImageElement>('img.image')?.getAttribute('src') ??
+    '';
   let lastTitle = bar.querySelector('.title')?.textContent ?? '';
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
   const onSongChange = () => {
     const image = bar.querySelector<HTMLImageElement>('img.image');
-    const src = image?.src ?? '';
-    if (image && src && src !== lastCover) {
-      crossFade(image, lastCover);
-      lastCover = src;
+    const src = image?.getAttribute('src') ?? '';
+    if (image && src !== lastCover) {
+      if (src) {
+        clearTimeout(holdTimer);
+        holdTimer = undefined;
+        crossFade(image, lastCover);
+        lastCover = src;
+      } else if (!holdTimer) {
+        // The page clears the cover while the queue of another playlist
+        // loads. The last one stays meanwhile; a song that gets none at all
+        // shows the empty tile afterwards.
+        crossFade(image, lastCover);
+        holdTimer = setTimeout(() => {
+          holdTimer = undefined;
+          lastCover = '';
+        }, COVER_HOLD_MS);
+      }
     }
     const title = bar.querySelector('.title')?.textContent ?? '';
     if (title !== lastTitle) {
@@ -205,6 +265,7 @@ export const watchBar = () => {
   }
   undo.push(() => {
     songObserver.disconnect();
+    clearTimeout(holdTimer);
     bar.querySelectorAll('.lyra-old-cover').forEach((old) => old.remove());
   });
 
@@ -316,7 +377,102 @@ export const watchBar = () => {
   document.addEventListener('keydown', onKey);
   undo.push(() => document.removeEventListener('keydown', onKey));
 
+  // --- the bar stays while a song is loaded
+  // After quick clicks on songs the page sometimes takes the bar away
+  // (layout without "player-visible") although a song plays. Then it is
+  // kept in place until the page shows it again by itself.
+  type Player = HTMLElement & { getPlayerState?: () => number };
+  const keepBar = () => {
+    const state = document
+      .querySelector<Player>('#movie_player')
+      ?.getPlayerState?.();
+    // 1 playing, 2 paused, 3 loading
+    const loaded = state === 1 || state === 2 || state === 3;
+    root.toggleAttribute(
+      'data-lyra-keep-bar',
+      loaded && !layout.hasAttribute('player-visible'),
+    );
+  };
+  const barObserver = new MutationObserver(keepBar);
+  barObserver.observe(layout, {
+    attributes: true,
+    attributeFilter: ['player-visible', 'player-ui-state'],
+  });
+  // media events do not bubble; caught on their way down
+  document.addEventListener('playing', keepBar, true);
+  document.addEventListener('pause', keepBar, true);
+  keepBar();
+  undo.push(() => {
+    barObserver.disconnect();
+    document.removeEventListener('playing', keepBar, true);
+    document.removeEventListener('pause', keepBar, true);
+    root.removeAttribute('data-lyra-keep-bar');
+  });
+
+  // --- a song started from a list plays in the bar
+  // YouTube Music opens the player page by itself when a song starts with a
+  // new queue (another playlist, an album, a search result). Here it opens
+  // only from the bar: a player page that opens shortly after a click
+  // anywhere else is kept unseen and closed again at once.
+  let quietUntil = 0;
+  let quietTries = 0;
+  let quietTimer: ReturnType<typeof setTimeout> | undefined;
+  const endQuiet = () => {
+    quietUntil = 0;
+    quietTries = 0;
+    clearTimeout(quietTimer);
+    root.removeAttribute('data-lyra-quiet-play');
+  };
+  const onIntent = (event: Event) => {
+    if (event instanceof KeyboardEvent && !['Enter', ' '].includes(event.key)) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (!target?.closest) return;
+    // the bar and the page itself open and close it on purpose
+    if (target.closest('ytmusic-player-bar, ytmusic-player-page')) {
+      endQuiet();
+      return;
+    }
+    quietUntil = performance.now() + QUIET_MS;
+    quietTries = 0;
+  };
+  document.addEventListener('pointerdown', onIntent, true);
+  document.addEventListener('keydown', onIntent, true);
+  undo.push(() => {
+    document.removeEventListener('pointerdown', onIntent, true);
+    document.removeEventListener('keydown', onIntent, true);
+    endQuiet();
+  });
+  /** True while an unwanted player page is being closed. */
+  const closeQuietly = () => {
+    if (!layout.hasAttribute('player-page-open')) {
+      // closing: stays unseen until it is shut
+      return root.hasAttribute('data-lyra-quiet-play');
+    }
+    if (performance.now() >= quietUntil || quietTries >= 5) {
+      endQuiet();
+      return false;
+    }
+    quietTries += 1;
+    root.setAttribute('data-lyra-quiet-play', '');
+    clearTimeout(quietTimer);
+    // a moment later: the page is still busy opening it
+    quietTimer = setTimeout(() => {
+      if (layout.hasAttribute('player-page-open')) {
+        bar.querySelector<HTMLElement>('.toggle-player-page-button')?.click();
+      }
+      quietTimer = setTimeout(() => {
+        // still open: once more, or given up (then it shows as usual)
+        if (!layout.hasAttribute('player-page-open')) endQuiet();
+        syncPlayer();
+      }, 400);
+    }, 30);
+    return true;
+  };
+
   const syncPlayer = () => {
+    if (closeQuietly()) return;
     const open = layout.hasAttribute('player-page-open');
     if (root.hasAttribute('data-lyra-player') !== open) {
       root.toggleAttribute('data-lyra-player', open);

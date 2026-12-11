@@ -12,7 +12,7 @@ import { FastAverageColor } from 'fast-average-color';
 import { t } from '@/i18n';
 
 import { watchBar } from './bar';
-import { app, icon } from './dom';
+import { app, icon, runMenuEntry, stopMenuEntry } from './dom';
 import { refreshHome, refreshHomePlaylists, unmountHome } from './home';
 import {
   applyOrder,
@@ -494,7 +494,9 @@ const watchCover = () => {
     const image = document.querySelector<HTMLImageElement>(
       'ytmusic-player-bar img.image',
     );
-    const src = image?.src ?? '';
+    // as written: an empty address reads as that of the page through .src;
+    // while the page has no cover the tint of the last one stays
+    const src = image?.getAttribute('src') ?? '';
     if (!src || src === lastSrc) return;
     lastSrc = src;
 
@@ -549,14 +551,6 @@ const watchSongMenu = () => {
   // All menus of the page share one popup, so remember who opened it:
   // shortened for the song that plays (bar) and the rows of the queue.
   let fromPlayerBar = false;
-  // set while the "add to playlist" button of a queue row waits for the
-  // menu to pick that entry from
-  let autoTimer: ReturnType<typeof setInterval> | undefined;
-  const endAuto = () => {
-    clearInterval(autoTimer);
-    autoTimer = undefined;
-    document.documentElement.removeAttribute('data-lyra-menu-auto');
-  };
 
   const trim = () => {
     const items = document.querySelectorAll<MenuItemElement>(
@@ -620,49 +614,9 @@ const watchSongMenu = () => {
     button.append(svg);
     button.addEventListener('click', (event) => {
       event.stopPropagation();
-      // The three dots, not the first button: in the rows of a playlist the
-      // like and dislike buttons come first in the menu element (hidden, but
-      // still there), and clicking those rated the song.
-      const opener = [...menu.querySelectorAll<HTMLElement>('button')].find(
-        (candidate) => !candidate.closest('#top-level-buttons'),
-      );
-      if (!opener) return;
       // the entry lives in the menu of the row: open it unseen, take it
-      endAuto();
       fromPlayerBar = false;
-      document.documentElement.setAttribute('data-lyra-menu-auto', '');
-      opener.click();
-      // The popup is shared and still holds the entries of the menu opened
-      // before: wait until it is open for this row, then take the entry.
-      let tries = 0;
-      autoTimer = setInterval(() => {
-        tries += 1;
-        const dropdown = document.querySelector<HTMLElement>(
-          'ytmusic-popup-container tp-yt-iron-dropdown:has(ytmusic-menu-popup-renderer)',
-        );
-        const open =
-          dropdown &&
-          dropdown.style.display !== 'none' &&
-          dropdown.getAttribute('aria-hidden') !== 'true';
-        if (open && tries > 2) {
-          for (const item of dropdown.querySelectorAll<MenuItemElement>(
-            'ytmusic-menu-popup-renderer #items > *',
-          )) {
-            if (
-              (item.data?.icon?.iconType ??
-                item.data?.defaultIcon?.iconType) === iconType
-            ) {
-              endAuto();
-              item.click();
-              return;
-            }
-          }
-        }
-        if (tries > 40) {
-          // no such entry (or the menu never came): show what is there
-          endAuto();
-        }
-      }, 50);
+      runMenuEntry(menu, iconType);
     });
     button.addEventListener('dblclick', (event) => event.stopPropagation());
     row.insertBefore(button, menu);
@@ -724,7 +678,7 @@ const watchSongMenu = () => {
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('contextmenu', onClick, true);
     document.removeEventListener('mouseover', onOver, true);
-    endAuto();
+    stopMenuEntry();
     document
       .querySelectorAll('.lyra-add-pl')
       .forEach((button) => button.remove());

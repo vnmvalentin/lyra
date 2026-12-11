@@ -94,49 +94,73 @@ export default createPlugin({
       };
     },
     onPlayerApiReady(api: MusicPlayer, { ipc }) {
-      const video = document.querySelector('video');
-      if (!video) return;
-
       let currentId = '';
+      // where the song was and when, at the last look
       let lastTime = 0;
+      let lastClock = 0;
       let pending = 0;
       let heard = 0;
       let counted = false;
       let playPending = false;
+      // the title of the song the pending time belongs to
+      let currentTitle: string | undefined;
+      let currentArtist: string | undefined;
 
       const report = () => {
         if (!currentId || (pending < 1 && !playPending)) return;
-        const details = api.getVideoData();
         ipc
           .invoke('listening-stats:add', {
             videoId: currentId,
             seconds: Math.round(pending * 10) / 10,
             play: playPending,
-            title: details?.title,
-            artist: details?.author,
+            title: currentTitle,
+            artist: currentArtist,
           })
           .catch(() => undefined);
         pending = 0;
         playPending = false;
       };
 
-      const onTime = () => {
-        const id = api.getVideoData()?.video_id ?? '';
+      /** The video of the player; the page may swap the element. */
+      const playerVideo = (event: Event) => {
+        const target = event.target;
+        return target instanceof HTMLVideoElement &&
+          target.closest('#movie_player')
+          ? target
+          : null;
+      };
+
+      const onTime = (event: Event) => {
+        const video = playerVideo(event);
+        if (!video) return;
+        const details = api.getVideoData();
+        const id = details?.video_id ?? '';
         const time = video.currentTime;
+        const clock = performance.now();
         if (id !== currentId) {
           report();
           currentId = id;
+          currentTitle = details?.title;
+          currentArtist = details?.author;
           heard = 0;
           counted = false;
           lastTime = time;
+          lastClock = clock;
           return;
         }
+        // right after the change the page may not know the title yet
+        currentTitle ||= details?.title;
+        currentArtist ||= details?.author;
 
         // Only time that really played: a jump on the timeline is not
-        // listening, neither is the song starting over.
+        // listening, neither is the song starting over. In a hidden window
+        // the page reports the time less often, so a step may be longer
+        // than usual; it may not be longer than the time that went by.
         const delta = time - lastTime;
+        const passed = ((clock - lastClock) / 1000) * (video.playbackRate || 1);
         lastTime = time;
-        if (delta <= 0 || delta > 2 || video.paused) return;
+        lastClock = clock;
+        if (delta <= 0 || delta > passed + 1.5 || video.paused) return;
 
         pending += delta;
         heard += delta;
@@ -149,14 +173,35 @@ export default createPlugin({
           playPending = true;
         }
       };
+      // a jump on the timeline starts the measuring anew
+      const onSeeking = (event: Event) => {
+        const video = playerVideo(event);
+        if (!video) return;
+        lastTime = video.currentTime;
+        lastClock = performance.now();
+      };
       // a song on repeat starts over without a new id
-      const onEnded = () => {
+      const onEnded = (event: Event) => {
+        if (!playerVideo(event)) return;
+        report();
         heard = 0;
         counted = false;
       };
+      const onPause = (event: Event) => {
+        if (playerVideo(event)) report();
+      };
+      // timers run seldom in a hidden window: what was heard goes out before
+      const onVisibility = () => {
+        if (document.visibilityState === 'hidden') report();
+      };
 
-      video.addEventListener('timeupdate', onTime);
-      video.addEventListener('ended', onEnded);
+      // Media events do not bubble; caught on their way down instead, so a
+      // video element the page puts in place of the first one counts too.
+      document.addEventListener('timeupdate', onTime, true);
+      document.addEventListener('seeking', onSeeking, true);
+      document.addEventListener('ended', onEnded, true);
+      document.addEventListener('pause', onPause, true);
+      document.addEventListener('visibilitychange', onVisibility);
       window.addEventListener('pagehide', report);
       reportTimer = setInterval(report, REPORT_EVERY_MS);
 
@@ -165,8 +210,11 @@ export default createPlugin({
         previous?.();
         report();
         clearInterval(reportTimer);
-        video.removeEventListener('timeupdate', onTime);
-        video.removeEventListener('ended', onEnded);
+        document.removeEventListener('timeupdate', onTime, true);
+        document.removeEventListener('seeking', onSeeking, true);
+        document.removeEventListener('ended', onEnded, true);
+        document.removeEventListener('pause', onPause, true);
+        document.removeEventListener('visibilitychange', onVisibility);
         window.removeEventListener('pagehide', report);
       };
     },

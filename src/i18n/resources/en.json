@@ -81,6 +81,7 @@
     "menu": {
       "about": "About",
       "links": {
+        "about-app": "Version and info",
         "github": "Lyra on GitHub",
         "song-requests": "Song requests for Twitch (YTM bot)"
       },
@@ -1143,6 +1144,26 @@
       "queue": "Queue",
       "queue-close": "Close queue",
       "unpin": "Unpin"
+    },
+    "settings": {
+      "title": "Settings",
+      "close": "Close",
+      "tab": {
+        "general": "General",
+        "plugins": "Plugins",
+        "about": "About Lyra"
+      },
+      "app": "App",
+      "options": "Options",
+      "search": "Search plugins",
+      "filter": {
+        "all": "All",
+        "on": "On",
+        "off": "Off"
+      },
+      "count": "{{on}} of {{total}} on",
+      "empty": "No plugin matches “{{query}}”.",
+      "empty-filter": "No plugin in this selection."
     }
   }
 }

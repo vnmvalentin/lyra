@@ -1,0 +1,548 @@
+/*
+ * The settings page of the Lyra look (renderer/SettingsPage.tsx). It lies
+ * between the top bar and the player bar, so the music stays at hand.
+ */
+html[data-lyra] .lyra-settings {
+  position: fixed;
+  top: var(--ly-top-h);
+  left: 0;
+  right: 0;
+  bottom: var(--ly-bar-h);
+  z-index: 60;
+  padding: 0 var(--ly-gap) var(--ly-gap);
+  box-sizing: border-box;
+  background: var(--ly-bg);
+  color: var(--ly-text);
+  font-family: var(--ly-font);
+  animation: lyra-set-in 0.16s ease-out;
+}
+/* no song yet: the player bar is not there */
+html[data-lyra]:has(ytmusic-app-layout:not([player-visible])):not([data-lyra-keep-bar])
+  .lyra-settings {
+  bottom: 0;
+}
+@keyframes lyra-set-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* the queue column lies above the content; it waits below the settings */
+html[data-lyra][data-lyra-settings] ytmusic-player-page {
+  visibility: hidden !important;
+}
+
+.lyra-set-sheet {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: var(--ly-surface);
+  border-radius: var(--ly-radius);
+  outline: none;
+}
+.lyra-set-sheet::-webkit-scrollbar {
+  width: var(--ly-scrollbar);
+}
+.lyra-set-sheet::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  border: 2px solid var(--ly-surface);
+}
+
+/* ------------------------------------------------------------------- head */
+.lyra-set-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 26px 32px 0;
+  background: var(--ly-surface);
+  border-bottom: 1px solid var(--ly-line);
+}
+.lyra-set-head-row,
+.lyra-set-body {
+  max-width: 920px;
+  margin: 0 auto;
+}
+.lyra-set-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lyra-set-title {
+  margin: 0;
+  font-family: var(--ly-font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.lyra-set-close {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ly-muted);
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+.lyra-set-close:hover {
+  color: var(--ly-text);
+  background: rgba(255, 255, 255, 0.08);
+}
+.lyra-set-close svg,
+.lyra-set-chevron,
+.lyra-set-search svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lyra-set-tabs {
+  max-width: 920px;
+  margin: 14px auto 0;
+  display: flex;
+  gap: 26px;
+}
+.lyra-set-tab {
+  position: relative;
+  padding: 10px 0 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  color: var(--ly-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.12s;
+}
+.lyra-set-tab:hover,
+.lyra-set-tab[aria-selected='true'] {
+  color: var(--ly-text);
+}
+.lyra-set-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ly-accent);
+}
+.lyra-set-tab-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ly-raised-2);
+  color: var(--ly-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lyra-set-close:focus-visible,
+.lyra-set-tab:focus-visible,
+.lyra-set-row:focus-visible,
+.lyra-set-chip:focus-visible,
+.lyra-set-switch-button:focus-visible,
+.lyra-set-more:focus-visible,
+.lyra-set-select:focus-visible {
+  outline: 2px solid var(--ly-accent);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------- body */
+.lyra-set-body {
+  padding: 24px 32px 48px;
+}
+.lyra-set-section + .lyra-set-section {
+  margin-top: 26px;
+}
+.lyra-set-section-title {
+  margin: 0 0 10px 4px;
+  font-family: var(--ly-font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+.lyra-set-card {
+  background: var(--ly-raised);
+  border: 1px solid var(--ly-line);
+  border-radius: var(--ly-radius);
+  overflow: hidden;
+}
+
+/* one setting: name (and what it does) on the left, its control on the right */
+.lyra-set-row {
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 18px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  background: none;
+  color: var(--ly-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.lyra-set-row:hover:not(.lyra-set-row-static):not(:disabled) {
+  background: var(--ly-raised-2);
+}
+.lyra-set-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lyra-set-row-static {
+  cursor: default;
+}
+.lyra-set-card > * + *,
+.lyra-set-card > [role='radiogroup'] + *,
+.lyra-set-group,
+[role='radiogroup'] > .lyra-set-row + .lyra-set-row,
+.lyra-set-group > * + * {
+  border-top: 1px solid var(--ly-line);
+}
+.lyra-set-card > .lyra-set-group:first-child {
+  border-top: 0;
+}
+.lyra-set-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lyra-set-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.lyra-set-desc {
+  color: var(--ly-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.lyra-set-chevron {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--ly-muted);
+}
+.lyra-set-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ly-accent) 22%, transparent);
+  color: var(--ly-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* a submenu: its name as a small heading over its entries */
+.lyra-set-group-title {
+  padding: 14px 18px 4px;
+  color: var(--ly-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.lyra-set-group > .lyra-set-group-title + * {
+  border-top: 0;
+}
+.lyra-set-group .lyra-set-group {
+  border-top: 1px solid var(--ly-line);
+}
+
+/* switch */
+.lyra-set-switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.16s;
+}
+.lyra-set-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ly-text);
+  transition:
+    transform 0.16s ease,
+    background 0.16s;
+}
+.lyra-set-switch[data-on='true'] {
+  background: var(--ly-accent);
+}
+.lyra-set-switch[data-on='true']::after {
+  transform: translateX(16px);
+  background: var(--ly-on-accent);
+}
+.lyra-set-switch-button {
+  flex: none;
+  padding: 4px;
+  margin: -4px;
+  display: grid;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+}
+
+/* radio in a list */
+.lyra-set-radio {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  transition: border 0.12s;
+}
+.lyra-set-radio[data-on='true'] {
+  border: 5px solid var(--ly-accent);
+}
+
+/* a short choice as a row of buttons */
+.lyra-set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lyra-set-chip {
+  height: 32px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--ly-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--ly-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+.lyra-set-chip:hover {
+  background: var(--ly-raised-2);
+}
+.lyra-set-chip[aria-checked='true'] {
+  background: var(--ly-accent);
+  border-color: var(--ly-accent);
+  color: var(--ly-on-accent);
+}
+.lyra-set-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+/* on the chosen chip the dot has the chip's own colour: a ring keeps it visible */
+.lyra-set-chip[aria-checked='true'] .lyra-set-swatch {
+  box-shadow: 0 0 0 2px var(--ly-on-accent);
+}
+
+/* a long choice (language, start page) as a drop-down list */
+.lyra-set-select {
+  min-width: 260px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--ly-line);
+  border-radius: 8px;
+  background: var(--ly-raised-2);
+  color: var(--ly-text);
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------------- plugins */
+.lyra-set-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.lyra-set-search {
+  flex: 1 1 240px;
+  max-width: 340px;
+  height: 38px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--ly-line);
+  border-radius: 999px;
+  background: var(--ly-raised);
+  color: var(--ly-muted);
+}
+.lyra-set-search:focus-within {
+  border-color: var(--ly-accent);
+}
+.lyra-set-search svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.lyra-set-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ly-text);
+  font: inherit;
+  font-size: 14px;
+}
+.lyra-set-search input::-webkit-search-cancel-button {
+  filter: invert(0.7);
+}
+.lyra-set-count {
+  margin-left: auto;
+  color: var(--ly-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lyra-set-empty {
+  margin: 40px 0;
+  color: var(--ly-muted);
+  text-align: center;
+  font-size: 14px;
+}
+.lyra-set-plugins {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+  /* cards of one row are equally tall, "Optionen" sits at the bottom */
+  align-items: stretch;
+}
+.lyra-set-plugin {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 132px;
+  background: var(--ly-raised);
+  border: 1px solid var(--ly-line);
+  border-radius: var(--ly-radius);
+  transition: border-color 0.16s;
+}
+.lyra-set-plugin[data-on='true'] {
+  border-color: color-mix(in srgb, var(--ly-accent) 30%, var(--ly-line));
+}
+/* with its options open a card takes the whole row */
+.lyra-set-plugin[data-open='true'] {
+  grid-column: 1 / -1;
+}
+.lyra-set-plugin-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lyra-set-mono {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--ly-raised-2);
+  color: var(--ly-muted);
+  font-family: var(--ly-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  transition:
+    background 0.16s,
+    color 0.16s;
+}
+.lyra-set-plugin[data-on='true'] .lyra-set-mono {
+  background: color-mix(in srgb, var(--ly-accent) 18%, var(--ly-raised-2));
+  color: var(--ly-accent);
+}
+.lyra-set-plugin-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.lyra-set-plugin-desc {
+  margin: 0;
+  color: var(--ly-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lyra-set-plugin[data-open='true'] .lyra-set-plugin-desc {
+  -webkit-line-clamp: unset;
+}
+.lyra-set-more {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 4px 8px 4px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  background: none;
+  color: var(--ly-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lyra-set-more .lyra-set-chevron {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+  transform: rotate(90deg);
+  transition: transform 0.16s;
+}
+.lyra-set-more[aria-expanded='true'] .lyra-set-chevron {
+  transform: rotate(-90deg);
+}
+.lyra-set-plugin-options {
+  margin: 0 -16px -16px;
+  border-top: 1px solid var(--ly-line);
+}
+.lyra-set-plugin-options > .lyra-set-row + .lyra-set-row,
+.lyra-set-plugin-options > * + * {
+  border-top: 1px solid var(--ly-line);
+}
+.lyra-set-plugin-options .lyra-set-row {
+  padding-left: 16px;
+  padding-right: 16px;
+}

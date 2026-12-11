@@ -1,16 +1,11 @@
-import {
-  createSignal,
-  type JSX,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { type MenuItem } from 'electron';
+import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { css } from 'solid-styled-components';
 
 import { cacheNoArgs } from '@/providers/decorators';
 
-import { Panel } from './Panel';
+import { SettingsPage } from './SettingsPage';
 
 const buttonStyle = cacheNoArgs(
   () => css`
@@ -48,17 +43,19 @@ const buttonStyle = cacheNoArgs(
 
 export type CompactMenuProps = {
   label: string;
-  /** The entries of the application menu, rendered by the title bar. */
-  children: JSX.Element;
+  /** The entries of the application menu (its top level). */
+  items: MenuItem[];
+  /** Runs an entry as a click in the menu would. */
+  onRun: (commandId: number) => void;
 };
 
 /**
  * The application menu as one button in the top bar of the page instead of
- * a row of its own above it. Used by the Lyra look, see TitleBar.
+ * a row of its own above it: it opens the settings as a page. Used by the
+ * Lyra look, see TitleBar.
  */
 export const CompactMenu = (props: CompactMenuProps) => {
   const [host, setHost] = createSignal<HTMLElement | null>(null);
-  const [anchor, setAnchor] = createSignal<HTMLElement | null>(null);
   const [open, setOpen] = createSignal(false);
 
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -76,47 +73,37 @@ export const CompactMenu = (props: CompactMenuProps) => {
     return true;
   };
 
-  const closeOnOutsideClick = (event: MouseEvent) => {
-    if (
-      event.target instanceof Element &&
-      !event.target.closest('#lyra-app-menu, ul[data-ytmd-sub-panel]')
-    ) {
-      setOpen(false);
-    }
-  };
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') setOpen(false);
-  };
-
   onMount(() => {
     if (!place()) {
       timer = setInterval(() => {
         if (place()) clearInterval(timer);
       }, 250);
     }
-    document.body.addEventListener('click', closeOnOutsideClick);
-    window.addEventListener('keydown', closeOnEscape);
   });
 
   onCleanup(() => {
     clearInterval(timer);
-    document.body.removeEventListener('click', closeOnOutsideClick);
-    window.removeEventListener('keydown', closeOnEscape);
     holder.remove();
+    document.documentElement.removeAttribute('data-lyra-settings');
   });
 
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    // the stylesheet of the look hides what lies below (queue column)
+    document.documentElement.toggleAttribute('data-lyra-settings', next);
+  };
+
   return (
+    <>
     <Show when={host()}>
       {(mount) => (
         <Portal mount={mount()}>
           <button
-            aria-expanded={open()}
-            aria-haspopup="menu"
             aria-label={props.label}
+            aria-pressed={open()}
             class={buttonStyle()}
             data-open={open()}
-            onClick={() => setOpen(!open())}
-            ref={setAnchor}
+            onClick={() => toggle(!open())}
             title={props.label}
             type="button"
           >
@@ -134,16 +121,18 @@ export const CompactMenu = (props: CompactMenuProps) => {
               <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z" />
             </svg>
           </button>
-          <Panel
-            anchor={anchor()}
-            offset={{ mainAxis: 8 }}
-            open={open()}
-            placement={'bottom-end'}
-          >
-            {props.children}
-          </Panel>
         </Portal>
       )}
     </Show>
+    <Show when={open()}>
+      <Portal mount={document.body}>
+        <SettingsPage
+          items={props.items}
+          onClose={() => toggle(false)}
+          onRun={props.onRun}
+        />
+      </Portal>
+    </Show>
+    </>
   );
 };

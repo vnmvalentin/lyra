@@ -538,7 +538,8 @@ export const mainMenuTemplate = async (
               .map(
                 (lang): Electron.MenuItemConstructorOptions => ({
                   label: `${langResources[lang].translation.language?.name ?? 'Unknown'} (${langResources[lang].translation.language?.['local-name'] ?? 'Unknown'})`,
-                  type: 'checkbox',
+                  // one of them: the settings page shows them as a list to pick from
+                  type: 'radio',
                   checked: (config.get('options.language') ?? 'en') === lang,
                   click() {
                     config.setMenuOption('options.language', lang);
@@ -735,7 +736,8 @@ export const mainMenuTemplate = async (
     {
       label: t('main.menu.about'),
       submenu: [
-        { role: 'about' },
+        // Electron's own label is English only ("About Lyra")
+        { role: 'about', label: t('main.menu.links.about-app') },
         { type: 'separator' },
         {
           // the companion app: song requests from Twitch chat into Lyra
