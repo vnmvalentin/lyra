@@ -127,6 +127,35 @@ export const writeList = (key: string, list: string[]) => {
   }
 };
 
+/** A short note at the bottom left, in the page's own toast. */
+export const showToast = (text: string) => {
+  const host = app();
+  host?.dispatchEvent(
+    new CustomEvent('yt-action', {
+      bubbles: true,
+      composed: true,
+      detail: {
+        actionName: 'yt-open-popup-action',
+        args: [
+          {
+            openPopupAction: {
+              popup: {
+                notificationActionRenderer: {
+                  responseText: { runs: [{ text }] },
+                },
+              },
+              popupType: 'TOAST',
+            },
+          },
+          host,
+        ],
+        optionalAction: false,
+        returnValue: [],
+      },
+    }),
+  );
+};
+
 /** Opens a song by its id, the way a click on it in the page would. */
 export const playSong = (videoId: string) => {
   app()?.dispatchEvent(

@@ -474,6 +474,10 @@
         "connected": "Mit Discord verbunden",
         "disconnected": "Verbindung zu Discord getrennt"
       },
+      "buttons": {
+        "github": "{{applicationName}} auf GitHub",
+        "listen": "Lied anhören"
+      },
       "description": "Zeige deinen Freunden, was du hörst mit Discords Aktivitätsstatus",
       "menu": {
         "auto-reconnect": "Automatisch erneut verbinden",
@@ -483,7 +487,7 @@
         "disconnected": "Getrennt",
         "hide-duration-left": "Verbleibende Zeit verstecken",
         "hide-github-button": "Knopf mit Link zu GitHub ausblenden",
-        "play-on-application": "Auf {{applicationName}} abspielen",
+        "play-on-application": "Knopf „Lied anhören“ zeigen",
         "set-inactivity-timeout": "Inaktivitätstimeout setzen",
         "set-status-display-type": {
           "label": "Status Text",
@@ -1108,6 +1112,11 @@
       },
       "tabs": "Tabs in der Kopfzeile",
       "look": "Aussehen"
+    },
+    "player": {
+      "unavailable-skipped": "„{{title}}“ ist nicht verfügbar – weiter mit dem nächsten Lied",
+      "unavailable-skipped-untitled": "Lied nicht verfügbar – weiter mit dem nächsten",
+      "unavailable-stopped": "Mehrere Lieder hintereinander sind nicht verfügbar – angehalten"
     },
     "shell": {
       "add-to-playlist": "Zu Playlist hinzufügen",

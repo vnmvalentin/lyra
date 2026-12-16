@@ -154,6 +154,11 @@ const handleData = async (
     const thumbnails = videoDetails.thumbnail?.thumbnails;
     songInfo.imageSrc = thumbnails?.at(-1)?.url?.split('?')?.at(0);
 
+    // The page gets the song before its cover is downloaded below: nothing
+    // in the window uses the picture, and the song texts are looked for as
+    // soon as this arrives (two downloads of the cover came first before).
+    win.webContents.send('peard:update-song-info', { ...songInfo });
+
     // A failed request (offline, timeout) rejects. Without the catch the
     // whole song info update was lost, not only the cover.
     try {
@@ -169,8 +174,6 @@ const handleData = async (
       console.warn('[song-info] could not load the cover image', error);
       songInfo.image = null;
     }
-
-    win.webContents.send('peard:update-song-info', songInfo);
   }
 
   return songInfo;

@@ -474,6 +474,10 @@
         "connected": "Connected to Discord",
         "disconnected": "Disconnected from Discord"
       },
+      "buttons": {
+        "github": "{{applicationName}} on GitHub",
+        "listen": "Listen to the song"
+      },
       "description": "Show your friends what you listen to with Rich Presence",
       "menu": {
         "auto-reconnect": "Auto reconnect",
@@ -483,7 +487,7 @@
         "disconnected": "Disconnected",
         "hide-duration-left": "Hide duration left",
         "hide-github-button": "Hide GitHub link Button",
-        "play-on-application": "Play on {{applicationName}}",
+        "play-on-application": "Show \"Listen to the song\" button",
         "set-inactivity-timeout": "Set inactivity timeout",
         "set-status-display-type": {
           "label": "Status text",
@@ -1111,6 +1115,11 @@
       },
       "tabs": "Tabs in the top bar",
       "look": "Appearance"
+    },
+    "player": {
+      "unavailable-skipped": "“{{title}}” is not available – playing the next song",
+      "unavailable-skipped-untitled": "Song not available – playing the next one",
+      "unavailable-stopped": "Several songs in a row are not available – stopped"
     },
     "shell": {
       "add-to-playlist": "Add to playlist",

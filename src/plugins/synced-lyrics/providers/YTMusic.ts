@@ -106,6 +106,11 @@ export class YTMusic implements LyricProvider {
 
   // RATE LIMITED (2 req per sec)
   private PROXIED_ENDPOINT = 'https://ytmbrowseproxy.zvz.be/';
+  /** How long the proxy may take before the page is asked instead. */
+  private PROXY_TIMEOUT_MS = 2500;
+  /** After a failure the proxy is left alone for this long. */
+  private PROXY_PAUSE_MS = 15 * 60_000;
+  private proxyDownUntil = 0;
 
   private fetchNext(videoId: string) {
     const app = document.querySelector<MusicPlayerAppElement>('ytmusic-app');
@@ -124,6 +129,10 @@ export class YTMusic implements LyricProvider {
 
   private async fetchBrowse(browseId: string): Promise<Partial<BrowseData>> {
     try {
+      // While the proxy is known to be down, every song would wait for it
+      // to fail again (half a second each time, measured) before the page
+      // is asked.
+      if (Date.now() < this.proxyDownUntil) throw new Error('proxy paused');
       const res = await fetch(
         this.PROXIED_ENDPOINT + 'browse?prettyPrint=false',
         {
@@ -133,9 +142,19 @@ export class YTMusic implements LyricProvider {
             browseId,
             context: { client },
           }),
+          signal: AbortSignal.timeout(this.PROXY_TIMEOUT_MS),
         },
-      );
-      if (!res.ok) throw new Error(`proxy answered ${res.status}`);
+      ).catch((error: unknown) => {
+        this.proxyDownUntil = Date.now() + this.PROXY_PAUSE_MS;
+        throw error;
+      });
+      if (!res.ok) {
+        // rate limited for a moment: tried again with the next song
+        if (res.status !== 429) {
+          this.proxyDownUntil = Date.now() + this.PROXY_PAUSE_MS;
+        }
+        throw new Error(`proxy answered ${res.status}`);
+      }
       return (await res.json()) as BrowseData;
     } catch {
       // The proxy is not ours and is often unreachable or rate limited. The

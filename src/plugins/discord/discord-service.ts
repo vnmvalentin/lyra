@@ -3,20 +3,42 @@ import { ActivityType } from 'discord-api-types/v10';
 import is from 'electron-is';
 
 import { t } from '@/i18n';
+import {
+  getCurrentSongInfo,
+  SongInfoEvent,
+  type SongInfo,
+} from '@/providers/song-info';
 import { LoggerPrefix } from '@/utils';
 
-import { clientId, PROGRESS_THROTTLE_MS, TimerKey } from './constants';
+import {
+  clientId,
+  MIN_UPDATE_GAP_MS,
+  PAUSE_DELAY_MS,
+  SEEK_TOLERANCE_S,
+  TimerKey,
+} from './constants';
 import { TimerManager } from './timer-manager';
 import {
   buildDiscordButtons,
   padHangulFields,
   sanitizeActivityText,
-  isSeek,
 } from './utils';
 
 import type { DiscordPluginConfig } from './index';
-import type { SongInfo } from '@/providers/song-info';
 import type { SetActivity } from '@xhayper/discord-rpc/dist/structures/ClientUser';
+
+/**
+ * What Discord shows right now: enough to tell whether a new song info
+ * changes anything there.
+ */
+interface ShownActivity {
+  videoId?: string;
+  paused: boolean;
+  /** Song position when it was sent, in seconds */
+  elapsed: number;
+  /** When it was sent (Date.now()) */
+  at: number;
+}
 
 // Public API definition for the Discord Service
 export class DiscordService {
@@ -33,13 +55,25 @@ export class DiscordService {
    */
   autoReconnect = true;
   /**
-   * Cached song information from the last activity update.
+   * The newest song information (shown in Discord or about to be).
    */
   lastSongInfo?: SongInfo;
   /**
-   * Timestamp of the last progress update sent to Discord.
+   * When lastSongInfo arrived: its elapsedSeconds is from that moment.
    */
-  lastProgressUpdate = 0;
+  private lastSongInfoAt = 0;
+  /**
+   * What was sent to Discord last (undefined: nothing yet, or cleared).
+   */
+  private shown?: ShownActivity;
+  /**
+   * When the last activity was sent to Discord.
+   */
+  private lastSentAt = 0;
+  /**
+   * A pause is waiting to be shown (see PAUSE_DELAY_MS).
+   */
+  private pausePending = false;
   /**
    * Plugin configuration.
    */
@@ -90,8 +124,14 @@ export class DiscordService {
 
     this.rpc.on('ready', () => {
       this.ready = true;
-      if (this.lastSongInfo && this.config) {
-        this.updateActivity(this.lastSongInfo);
+      this.shown = undefined;
+      // lastSongInfo is wiped by every failed connection attempt, and songs
+      // that came while Discord was closed never reached the service: when
+      // Discord was started after the app, nothing showed up until the next
+      // song. The song info provider always has the song playing now.
+      const current = getCurrentSongInfo() ?? this.lastSongInfo;
+      if (current && this.config) {
+        this.updateActivity({ ...current });
       }
     });
 
@@ -110,9 +150,11 @@ export class DiscordService {
    * @returns The SetActivity object.
    */
   private buildActivityInfo(
-    songInfo: SongInfo,
+    original: SongInfo,
     config: DiscordPluginConfig,
   ): SetActivity {
+    // A copy: padding must not change the song info other plugins get
+    const songInfo = { ...original };
     padHangulFields(songInfo);
 
     const activityInfo: SetActivity = {
@@ -178,7 +220,8 @@ export class DiscordService {
   private resetInfo() {
     this.ready = false;
     this.lastSongInfo = undefined;
-    this.lastProgressUpdate = 0;
+    this.shown = undefined;
+    this.pausePending = false;
     this.timerManager.clearAll();
     if (is.dev()) {
       console.log(LoggerPrefix, t('plugins.discord.backend.disconnected'));
@@ -286,97 +329,136 @@ export class DiscordService {
 
   /**
    * Updates the Discord Rich Presence based on the current song information.
-   * Handles throttling logic to avoid excessive updates.
-   * Detects changes in song, pause state, or seeks for immediate updates.
+   *
+   * Discord counts the song time on its own from the start and end time it
+   * got, so an activity is sent only when what it shows would be wrong:
+   * another song, a pause (shown after PAUSE_DELAY_MS), playing again, or a
+   * song position that is off by more than SEEK_TOLERANCE_S (a seek, or the
+   * song got stuck loading). Activities are at least MIN_UPDATE_GAP_MS apart.
    * @param songInfo - The current song information.
+   * @param event - What changed (song, play/pause or time).
    */
-  updateActivity(songInfo: SongInfo): void {
+  updateActivity(songInfo: SongInfo, event?: SongInfoEvent): void {
     if (!this.config) return;
 
     if (!songInfo.title && !songInfo.artist) {
       if (this.lastSongInfo?.videoId) {
         this.clearActivity();
-        this.lastSongInfo = undefined;
       }
       return;
     }
 
-    // Cache the latest song info
-    this.timerManager.clear(TimerKey.ClearActivity);
+    const now = Date.now();
 
     if (!this.rpc || !this.ready) {
-      // skip update if not ready
+      // Kept for 'ready'
+      this.lastSongInfo = { ...songInfo };
+      this.lastSongInfoAt = now;
       return;
     }
 
-    const now = Date.now();
-    const elapsedSeconds = songInfo.elapsedSeconds ?? 0;
-
-    const songChanged = songInfo.videoId !== this.lastSongInfo?.videoId;
-    const pauseChanged = songInfo.isPaused !== this.lastSongInfo?.isPaused;
-    const seeked =
-      !songChanged &&
-      isSeek(this.lastSongInfo?.elapsedSeconds ?? 0, elapsedSeconds);
+    const shown = this.shown;
+    const paused = songInfo.isPaused === true;
+    const elapsed = songInfo.elapsedSeconds ?? 0;
+    // Where Discord counts the song to be now
+    const expected = shown
+      ? shown.elapsed + (shown.paused ? 0 : (now - shown.at) / 1000)
+      : 0;
 
     if (
-      (songChanged || pauseChanged || seeked) &&
-      this.lastSongInfo !== undefined
+      event === SongInfoEvent.TimeChanged &&
+      shown &&
+      !shown.paused &&
+      shown.videoId === songInfo.videoId &&
+      elapsed < 3 &&
+      expected > 5
     ) {
-      this.timerManager.clear(TimerKey.UpdateTimeout);
+      // The next song has started, but its song info is not there yet: until
+      // it is, the old song comes with the new song's time. Sending it showed
+      // the old song at 0:00 for a moment. A real jump to the start is shown
+      // a few seconds later, when the time has passed 3 seconds.
+      return;
+    }
 
-      const activityInfo = this.buildActivityInfo(songInfo, this.config);
-      this.rpc.user
-        ?.setActivity(activityInfo)
-        .catch((err) =>
-          console.error(LoggerPrefix, 'Failed to set activity:', err),
-        );
+    this.lastSongInfo = { ...songInfo };
+    this.lastSongInfoAt = now;
 
-      this.lastSongInfo.videoId = songInfo.videoId;
-      this.lastSongInfo.isPaused = songInfo.isPaused ?? false;
-      this.lastSongInfo.elapsedSeconds = elapsedSeconds;
-      this.lastProgressUpdate = now;
+    if (
+      !shown ||
+      shown.videoId !== songInfo.videoId ||
+      event === SongInfoEvent.VideoSrcChanged
+    ) {
+      this.send();
+      return;
+    }
 
-      this.setActivityTimeout();
-    } else if (now - this.lastProgressUpdate > PROGRESS_THROTTLE_MS) {
-      this.timerManager.clear(TimerKey.UpdateTimeout);
-
-      const activityInfo = this.buildActivityInfo(songInfo, this.config);
-      this.rpc.user
-        ?.setActivity(activityInfo)
-        .catch((err) =>
-          console.error(LoggerPrefix, 'Failed to set throttled activity:', err),
-        );
-
-      this.lastProgressUpdate = now;
-      this.setActivityTimeout();
-    } else {
-      const remainingThrottle =
-        PROGRESS_THROTTLE_MS - (now - this.lastProgressUpdate);
-      const songInfoSnapshot = { ...songInfo };
-
+    if (paused) {
+      if (shown.paused || this.pausePending) return;
+      // Every song ends with a pause just before the next one starts: shown
+      // at once, Discord flickered to "paused" between two songs.
+      this.pausePending = true;
       this.timerManager.set(
         TimerKey.UpdateTimeout,
-        () => {
-          if (
-            this.lastSongInfo?.videoId === songInfoSnapshot.videoId &&
-            this.lastSongInfo?.isPaused === songInfoSnapshot.isPaused &&
-            this.config
-          ) {
-            const activityInfo = this.buildActivityInfo(
-              songInfoSnapshot,
-              this.config,
-            );
-            this.rpc.user?.setActivity(activityInfo);
-            this.lastProgressUpdate = Date.now();
-            this.lastSongInfo.elapsedSeconds =
-              songInfoSnapshot.elapsedSeconds ?? 0;
-            this.setActivityTimeout();
-          }
-        },
-        remainingThrottle,
+        () => this.send(),
+        PAUSE_DELAY_MS,
       );
+      return;
     }
-    this.lastSongInfo = { ...songInfo };
+
+    if (this.pausePending) {
+      // Paused only for a moment: Discord never saw it
+      this.pausePending = false;
+      this.timerManager.clear(TimerKey.UpdateTimeout);
+    }
+
+    const countsTime =
+      !this.config.hideDurationLeft && songInfo.songDuration > 0;
+    if (
+      shown.paused ||
+      (countsTime && Math.abs(elapsed - expected) > SEEK_TOLERANCE_S)
+    ) {
+      this.send();
+    }
+  }
+
+  /**
+   * Sends lastSongInfo to Discord, or later when the last activity went out
+   * less than MIN_UPDATE_GAP_MS ago (then the newest song info is sent).
+   */
+  private send(): void {
+    const info = this.lastSongInfo;
+    if (!info || !this.config || !this.ready) return;
+
+    const now = Date.now();
+    const wait = this.lastSentAt + MIN_UPDATE_GAP_MS - now;
+    if (wait > 0) {
+      this.timerManager.set(TimerKey.UpdateTimeout, () => this.send(), wait);
+      return;
+    }
+
+    const paused = info.isPaused === true;
+    // The song went on since its time arrived
+    const elapsed =
+      (info.elapsedSeconds ?? 0) +
+      (paused ? 0 : (now - this.lastSongInfoAt) / 1000);
+
+    this.timerManager.clear(TimerKey.UpdateTimeout);
+    this.pausePending = false;
+    this.lastSentAt = now;
+    this.shown = { videoId: info.videoId, paused, elapsed, at: now };
+
+    this.rpc.user
+      ?.setActivity(
+        this.buildActivityInfo(
+          { ...info, elapsedSeconds: elapsed },
+          this.config,
+        ),
+      )
+      .catch((err) =>
+        console.error(LoggerPrefix, 'Failed to set activity:', err),
+      );
+
+    this.setActivityTimeout();
   }
 
   /**
@@ -386,8 +468,9 @@ export class DiscordService {
     if (this.rpc.isConnected && this.ready) {
       this.rpc.user?.clearActivity();
     }
-    this.lastProgressUpdate = 0;
     this.lastSongInfo = undefined;
+    this.shown = undefined;
+    this.pausePending = false;
     this.timerManager.clear(TimerKey.ClearActivity);
     this.timerManager.clear(TimerKey.UpdateTimeout);
   }
@@ -401,7 +484,8 @@ export class DiscordService {
     this.autoReconnect = newConfig.autoReconnect ?? true;
 
     if (this.lastSongInfo && this.ready && this.rpc.isConnected) {
-      this.updateActivity(this.lastSongInfo);
+      // Sent again with the new settings (buttons, time shown or not)
+      this.send();
     }
 
     this.setActivityTimeout();

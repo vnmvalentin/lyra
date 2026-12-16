@@ -90,6 +90,15 @@ html[data-lyra] ::selection {
   background: var(--ly-accent);
   color: var(--ly-on-accent);
 }
+/* The page keeps a holder for every message it has shown at the bottom
+   ("added to the queue" and the like). They take one line of 14 px below
+   ytmusic-app-layout, which here fills the whole window and scrolls on its
+   own: the window got a second scroll bar right next to it. Menus, dialogs
+   and messages in here are position: fixed and are not clipped by this. */
+html[data-lyra] ytmusic-popup-container {
+  height: 0 !important;
+  overflow: hidden !important;
+}
 html[data-lyra] ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -919,6 +928,12 @@ html[data-lyra] ytmusic-player-bar #volume-slider {
   min-width: 0;
   margin: 0 0 0 2px !important;
   opacity: 1 !important;
+  /* The page lets the slider take the mouse only after the pointer has been
+     over the speaker icon (class "on-hover", taken away again when the mouse
+     leaves the bar). Here the slider is always shown, so it always takes it:
+     otherwise a click on it went through to the bar and opened the player
+     page, and right after choosing a song in a list it did not move. */
+  pointer-events: auto !important;
   cursor: pointer;
   --paper-slider-height: 4px;
   --paper-slider-active-color: var(--ly-text) !important;

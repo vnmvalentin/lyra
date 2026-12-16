@@ -1,6 +1,6 @@
-import { APPLICATION_NAME } from '@/i18n';
+import { APPLICATION_NAME, t } from '@/i18n';
 
-import { HANGUL_FILLER } from './constants';
+import { HANGUL_FILLER, REPOSITORY_URL } from './constants';
 
 import type { DiscordPluginConfig } from './index';
 import type { SongInfo } from '@/providers/song-info';
@@ -60,15 +60,22 @@ export const buildDiscordButtons = (
     ] &&
     songInfo.url
   ) {
+    // The link opens the song on YouTube Music, not in this app: a label
+    // "Play on Lyra" promised something else. Discord takes 32 characters.
     buttons.push({
-      label: `Play on ${APPLICATION_NAME}`,
+      label: truncateString(t('plugins.discord.buttons.listen'), 32),
       url: songInfo.url,
     });
   }
   if (!config.hideGitHubButton) {
     buttons.push({
-      label: 'View App On GitHub',
-      url: 'https://github.com/pear-devs/pear-desktop',
+      label: truncateString(
+        t('plugins.discord.buttons.github', {
+          applicationName: APPLICATION_NAME,
+        }),
+        32,
+      ),
+      url: REPOSITORY_URL,
     });
   }
   return buttons.length ? buttons : undefined;
@@ -86,16 +93,4 @@ export const padHangulFields = (songInfo: SongInfo): void => {
       songInfo[key] = value + HANGUL_FILLER.repeat(2 - value.length);
     }
   });
-};
-
-/**
- * Checks if the difference between two time values indicates a seek operation.
- * @param oldSeconds - The previous elapsed time in seconds.
- * @param newSeconds - The current elapsed time in seconds.
- * @returns True if the time difference suggests a seek, false otherwise.
- */
-export const isSeek = (oldSeconds: number, newSeconds: number): boolean => {
-  // Consider it a seek if the time difference is greater than 2 seconds
-  // (allowing for minor discrepancies in reporting)
-  return Math.abs(newSeconds - oldSeconds) > 2;
 };

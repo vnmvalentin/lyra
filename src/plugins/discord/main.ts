@@ -1,13 +1,8 @@
 import { app } from 'electron';
 
-import {
-  getCurrentSongInfo,
-  registerCallback,
-  SongInfoEvent,
-} from '@/providers/song-info';
+import { getCurrentSongInfo, registerCallback } from '@/providers/song-info';
 import { createBackend } from '@/utils';
 
-import { TIME_UPDATE_DEBOUNCE_MS } from './constants';
 import { DiscordService } from './discord-service';
 
 import type { DiscordPluginConfig } from './index';
@@ -23,12 +18,9 @@ let running = false;
 export const backend = createBackend<
   {
     config?: DiscordPluginConfig;
-    lastTimeUpdateSent: number;
   },
   DiscordPluginConfig
 >({
-  lastTimeUpdateSent: 0,
-
   async start(ctx) {
     // Get initial configuration from the context
     const config = await ctx.getConfig();
@@ -48,16 +40,11 @@ export const backend = createBackend<
       registerCallback((songInfo, event) => {
         if (!running || !discordService?.isConnected()) return;
 
-        if (event !== SongInfoEvent.TimeChanged) {
-          discordService?.updateActivity(songInfo);
-          this.lastTimeUpdateSent = Date.now();
-        } else {
-          const now = Date.now();
-          if (now - this.lastTimeUpdateSent > TIME_UPDATE_DEBOUNCE_MS) {
-            discordService?.updateActivity(songInfo);
-            this.lastTimeUpdateSent = now; // Record the time of this debounced update
-          }
-        }
+        // Every time update is passed on: the service sends only what
+        // changes the activity. Five seconds apart, as before, a seek was
+        // seen up to five seconds late and every time update looked like
+        // a seek, so the activity was sent again every five seconds.
+        discordService.updateActivity(songInfo, event);
       });
 
       ctx.ipc.on('peard:player-api-loaded', () => {

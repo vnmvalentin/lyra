@@ -22,6 +22,7 @@ import {
   watchLibrary,
 } from './library';
 import { refreshPlaylistTools, unmountPlaylistTools } from './playlist';
+import { watchUnavailable } from './unavailable';
 
 type Tab = {
   /** browse id the page is opened with, also the identity of the tab */
@@ -1257,7 +1258,13 @@ export const mountShell = () => {
   watchVolume();
   watchNowPlaying();
   watchPlaylistArt();
-  cleanup.push(watchBar(), watchLibrary(), unmountPlaylistTools, unmountHome);
+  cleanup.push(
+    watchBar(),
+    watchUnavailable(),
+    watchLibrary(),
+    unmountPlaylistTools,
+    unmountHome,
+  );
 
   mounted = true;
   activeId = null;

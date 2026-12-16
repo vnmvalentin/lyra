@@ -344,6 +344,47 @@ export const watchBar = () => {
     [...runs.keys()].forEach(stopRun);
   });
 
+  // --- a drag on a slider never opens the player page
+  // Let go of the volume or the timeline above or below its line, and the
+  // browser sends the click to the element both ends share: the bar, whose
+  // click opens the player page. That click is not meant, it is dropped.
+  const sliders = () =>
+    bar.querySelectorAll<HTMLElement>('#volume-slider, #progress-bar');
+  let dragFrom: HTMLElement | null = null;
+  let dropClick = false;
+  const onSliderDown = (event: PointerEvent) => {
+    dropClick = false;
+    const target = event.target as Node | null;
+    dragFrom =
+      [...sliders()].find((slider) => !!target && slider.contains(target)) ??
+      null;
+  };
+  const onSliderUp = (event: PointerEvent) => {
+    const from = dragFrom;
+    dragFrom = null;
+    const target = event.target as Node | null;
+    if (!from || (target && from.contains(target))) return;
+    dropClick = true;
+    // the click comes right after the release, in the same task
+    setTimeout(() => {
+      dropClick = false;
+    }, 0);
+  };
+  const onSliderClick = (event: MouseEvent) => {
+    if (!dropClick) return;
+    dropClick = false;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  };
+  window.addEventListener('pointerdown', onSliderDown, true);
+  window.addEventListener('pointerup', onSliderUp, true);
+  window.addEventListener('click', onSliderClick, true);
+  undo.push(() => {
+    window.removeEventListener('pointerdown', onSliderDown, true);
+    window.removeEventListener('pointerup', onSliderUp, true);
+    window.removeEventListener('click', onSliderClick, true);
+  });
+
   // --- the player page: lyrics in the middle, the queue on the right
   const closeButton = iconButton(
     ICONS.down,
