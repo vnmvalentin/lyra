@@ -64,8 +64,8 @@ const watchPlayer = (player: PlayerApi, bar: HTMLElement) => {
     if (!navigator.onLine) return;
 
     const title =
-      bar.querySelector('.title')?.textContent?.trim() ||
       player.getVideoData?.()?.title ||
+      bar.querySelector('.lyra-song-title')?.textContent?.trim() ||
       '';
     if (skipsInRow >= MAX_SKIPS_IN_ROW) {
       showToast(t('lyra.player.unavailable-stopped'));

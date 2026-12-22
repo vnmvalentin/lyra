@@ -10,6 +10,7 @@
 import { t } from '@/i18n';
 
 import { iconButton, runMenuEntry } from './dom';
+import { watchSong } from './song';
 
 const QUEUE_STORAGE_KEY = 'lyra-queue-open';
 /** Pixels per second of a line that runs through. */
@@ -222,8 +223,18 @@ export const watchBar = () => {
   let lastCover =
     bar.querySelector<HTMLImageElement>('img.image')?.getAttribute('src') ??
     '';
-  let lastTitle = bar.querySelector('.title')?.textContent ?? '';
+  let lastTitle = '';
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  // title and artist come from song.ts; a cover of its own, shown while the
+  // page has none, is the one the next cover fades over
+  undo.push(
+    watchSong(bar, (src) => {
+      clearTimeout(holdTimer);
+      holdTimer = undefined;
+      lastCover = src;
+    }),
+  );
+  lastTitle = bar.querySelector('.lyra-song-title')?.textContent ?? '';
   const onSongChange = () => {
     const image = bar.querySelector<HTMLImageElement>('img.image');
     const src = image?.getAttribute('src') ?? '';
@@ -244,7 +255,7 @@ export const watchBar = () => {
         }, COVER_HOLD_MS);
       }
     }
-    const title = bar.querySelector('.title')?.textContent ?? '';
+    const title = bar.querySelector('.lyra-song-title')?.textContent ?? '';
     if (title !== lastTitle) {
       lastTitle = title;
       fadeIn(bar.querySelector('.content-info-wrapper'));
@@ -278,8 +289,8 @@ export const watchBar = () => {
   };
   const syncRuns = () => {
     const lines = [
-      bar.querySelector<HTMLElement>('.content-info-wrapper .title'),
-      bar.querySelector<HTMLElement>('.content-info-wrapper .byline'),
+      bar.querySelector<HTMLElement>('.lyra-song-title'),
+      bar.querySelector<HTMLElement>('.lyra-song-artist'),
     ];
     for (const line of lines) {
       if (!line) continue;
@@ -354,7 +365,8 @@ export const watchBar = () => {
   let dropClick = false;
   const onSliderDown = (event: PointerEvent) => {
     dropClick = false;
-    const target = event.target as Node | null;
+    // the window itself can be the target, it is not a node
+    const target = event.target instanceof Node ? event.target : null;
     dragFrom =
       [...sliders()].find((slider) => !!target && slider.contains(target)) ??
       null;

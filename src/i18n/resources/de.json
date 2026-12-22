@@ -1151,6 +1151,14 @@
       "queue-close": "Warteschlange schließen",
       "unpin": "Nicht mehr anpinnen"
     },
+    "queue": {
+      "save": "Warteschlange als Playlist speichern",
+      "autoplay": "Danach automatisch",
+      "empty": "Die Warteschlange ist leer.",
+      "play-next": "Als Nächstes spielen",
+      "mix": "Mix starten",
+      "remove": "Aus der Warteschlange entfernen"
+    },
     "settings": {
       "title": "Einstellungen",
       "close": "Schließen",

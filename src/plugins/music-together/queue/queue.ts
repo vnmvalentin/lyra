@@ -315,6 +315,7 @@ export class Queue {
   }
 
   rollbackInjection() {
+    document.documentElement.removeAttribute('data-lyra-session');
     if (!this.queue) {
       console.error('Queue is not initialized!');
       return;
@@ -331,6 +332,8 @@ export class Queue {
       return;
     }
 
+    // Lyra shows the page's own queue meanwhile, its rows name the listeners
+    document.documentElement.setAttribute('data-lyra-session', '');
     this.originalDispatch = this.queue.queue.store.store.dispatch;
     this.queue.queue.store.store.dispatch = (event) => {
       if (!this.queue || !this.owner) {

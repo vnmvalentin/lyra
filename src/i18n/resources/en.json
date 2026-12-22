@@ -1154,6 +1154,14 @@
       "queue-close": "Close queue",
       "unpin": "Unpin"
     },
+    "queue": {
+      "save": "Save queue as playlist",
+      "autoplay": "Playing automatically after that",
+      "empty": "The queue is empty.",
+      "play-next": "Play next",
+      "mix": "Start mix",
+      "remove": "Remove from queue"
+    },
     "settings": {
       "title": "Settings",
       "close": "Close",

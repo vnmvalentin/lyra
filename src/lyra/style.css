@@ -641,6 +641,14 @@ html[data-lyra] ytmusic-player-bar .thumbnail-image-wrapper {
     center / 22px no-repeat;
 }
 /* the cover before, fading out over the new one (shell.ts) */
+/* above a cover that is still held from the song before */
+html[data-lyra] #lyra-cover {
+  z-index: 1;
+}
+html[data-lyra] #lyra-cover[hidden] {
+  display: none;
+}
+html[data-lyra] #lyra-cover,
 html[data-lyra] .lyra-old-cover {
   position: absolute;
   inset: 0;
@@ -658,6 +666,16 @@ html[data-lyra] ytmusic-player-bar .content-info-wrapper {
   max-width: none !important;
   margin: 0 16px 0 12px !important;
 }
+/* Title and artist are drawn by Lyra (song.ts), the ones of the page are
+   not shown. */
+html[data-lyra] ytmusic-player-bar .content-info-wrapper:has(> #lyra-song) > :not(#lyra-song) {
+  display: none !important;
+}
+html[data-lyra] #lyra-song {
+  width: 100%;
+  min-width: 0;
+}
+html[data-lyra] .lyra-song-title,
 html[data-lyra] ytmusic-player-bar .title {
   font-size: 14px !important;
   font-weight: 600 !important;
@@ -668,6 +686,7 @@ html[data-lyra] ytmusic-player-bar .title {
 }
 html[data-lyra] ytmusic-player-bar .byline-wrapper,
 html[data-lyra] ytmusic-player-bar .subtitle,
+html[data-lyra] .lyra-song-artist,
 html[data-lyra] ytmusic-player-bar .byline {
   min-width: 0 !important;
   max-width: 100%;
@@ -683,6 +702,14 @@ html[data-lyra] ytmusic-player-bar .byline {
 }
 html[data-lyra] ytmusic-player-bar .byline > * {
   display: inline !important;
+}
+html[data-lyra] .lyra-song-artist a {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+html[data-lyra] .lyra-song-artist a:hover {
+  text-decoration: underline;
 }
 /* A line that is too long runs through (bar.ts): out on the left, in again
    from the right. */
@@ -1143,6 +1170,8 @@ html[data-lyra][data-lyra-player] ytmusic-player-page {
 html[data-lyra][data-lyra-player] ytmusic-player-page #main-panel {
   flex: 0 1 clamp(240px, 30vw, 380px) !important;
   min-width: 0;
+  /* for some songs the page adds 8vw on both sides and never takes it back */
+  padding: 0 !important;
   flex-direction: column !important;
   flex-wrap: nowrap !important;
   align-items: flex-start !important;
@@ -2581,4 +2610,198 @@ html[data-lyra] .lyra-home-artist:hover .lyra-home-art {
   html[data-lyra] .lyra-home-song:nth-child(n + 4) {
     display: none;
   }
+}
+
+/* ------------------------------------------------ the queue drawn by Lyra */
+/* queue.ts; the list of the page stays below it, unseen. In a session of
+   "listen together" it is the other way round. */
+html[data-lyra]:not([data-lyra-session]) .lyra-queue-host > :not(#lyra-queue),
+html[data-lyra][data-lyra-session] #lyra-queue {
+  display: none !important;
+}
+html[data-lyra]:not([data-lyra-session]) #side-panel #tab-renderer > .lyra-queue-host {
+  overflow: hidden !important;
+}
+html[data-lyra] #lyra-queue {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  padding-bottom: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+html[data-lyra] #lyra-queue [hidden] {
+  display: none !important;
+}
+html[data-lyra] .lyra-q-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 6px 8px;
+}
+html[data-lyra] .lyra-q-source {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ly-muted);
+}
+html[data-lyra] #lyra-queue button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+html[data-lyra] #lyra-queue button:focus-visible {
+  outline: 2px solid var(--ly-accent);
+  outline-offset: -2px;
+}
+html[data-lyra] .lyra-q-head > button,
+html[data-lyra] .lyra-q-row > button:not(.lyra-q-main) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--ly-muted);
+}
+html[data-lyra] .lyra-q-head > button:hover,
+html[data-lyra] .lyra-q-row > button:not(.lyra-q-main):hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ly-text);
+}
+html[data-lyra] .lyra-q-head svg,
+html[data-lyra] .lyra-q-row svg {
+  width: 18px;
+  height: 18px;
+}
+html[data-lyra] .lyra-q-chips {
+  display: flex;
+  gap: 6px;
+  padding: 0 4px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html[data-lyra] .lyra-q-chips[data-busy] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+html[data-lyra] #lyra-queue .lyra-q-chips button {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--ly-raised-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ly-text);
+}
+html[data-lyra] #lyra-queue .lyra-q-chips button[aria-pressed='true'] {
+  background: var(--ly-text);
+  color: var(--ly-bg);
+}
+html[data-lyra] .lyra-q-auto-head {
+  padding: 16px 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ly-muted);
+}
+html[data-lyra] .lyra-q-empty {
+  padding: 24px 8px;
+  font-size: 14px;
+  color: var(--ly-muted);
+}
+html[data-lyra] .lyra-q-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 54px;
+  padding: 0 4px 0 0;
+  border-radius: var(--ly-radius-sm);
+  /* rows out of sight cost nothing */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
+}
+html[data-lyra] .lyra-q-row:hover,
+html[data-lyra] .lyra-q-row:focus-within {
+  background: rgba(255, 255, 255, 0.06);
+}
+html[data-lyra] .lyra-q-row[data-current] {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-lyra] .lyra-q-row[data-dragging] {
+  opacity: 0.4;
+}
+html[data-lyra] .lyra-q-row[data-drop]::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--ly-accent);
+}
+html[data-lyra] .lyra-q-row[data-drop='before']::after {
+  top: 0;
+}
+html[data-lyra] .lyra-q-row[data-drop='after']::after {
+  bottom: 0;
+}
+html[data-lyra] #lyra-queue .lyra-q-main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  grid-template: 'cover title' auto 'cover artist' auto / 38px minmax(0, 1fr);
+  align-content: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 0 8px;
+  text-align: left;
+}
+html[data-lyra] .lyra-q-main > img {
+  grid-area: cover;
+  align-self: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--ly-raised-2);
+}
+html[data-lyra] .lyra-q-title,
+html[data-lyra] .lyra-q-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-lyra] .lyra-q-title {
+  grid-area: title;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ly-text);
+}
+html[data-lyra] .lyra-q-artist {
+  grid-area: artist;
+  font-size: 12px;
+  color: var(--ly-muted);
+}
+html[data-lyra] .lyra-q-row[data-current] .lyra-q-title {
+  color: var(--ly-accent);
+}
+html[data-lyra] .lyra-q-length {
+  padding: 0 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ly-muted);
+}
+/* the buttons take the place of the length */
+html[data-lyra] .lyra-q-row:not(:hover, :focus-within) > button:not(.lyra-q-main),
+html[data-lyra] .lyra-q-row:is(:hover, :focus-within) > .lyra-q-length {
+  display: none;
 }

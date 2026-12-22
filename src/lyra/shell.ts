@@ -12,7 +12,14 @@ import { FastAverageColor } from 'fast-average-color';
 import { t } from '@/i18n';
 
 import { watchBar } from './bar';
-import { app, icon, runMenuEntry, stopMenuEntry } from './dom';
+import {
+  app,
+  closeMenu,
+  icon,
+  runMenuEntry,
+  showMenu,
+  stopMenuEntry,
+} from './dom';
 import { refreshHome, refreshHomePlaylists, unmountHome } from './home';
 import {
   applyOrder,
@@ -22,6 +29,8 @@ import {
   watchLibrary,
 } from './library';
 import { refreshPlaylistTools, unmountPlaylistTools } from './playlist';
+import { watchQueue } from './queue';
+import { buildRowsBitByBit } from './rows';
 import { watchUnavailable } from './unavailable';
 
 type Tab = {
@@ -986,11 +995,6 @@ const watchPlaylistArt = () => {
   };
 
   // right click on a playlist (sidebar or the cover on its page)
-  let menu: HTMLElement | null = null;
-  const closeMenu = () => {
-    menu?.remove();
-    menu = null;
-  };
   const onContextMenu = (event: MouseEvent) => {
     const target = event.target as Element | null;
     let id: string | undefined;
@@ -1012,49 +1016,29 @@ const watchPlaylistArt = () => {
     event.preventDefault();
     event.stopPropagation();
 
-    const created = document.createElement('div');
-    created.id = 'lyra-pl-menu';
-    created.setAttribute('role', 'menu');
-    const add = (label: string, run: () => void) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('role', 'menuitem');
-      button.textContent = label;
-      button.addEventListener('click', () => {
-        closeMenu();
-        run();
-      });
-      created.append(button);
-    };
-    if (entry) {
-      add(
-        t(isPinned(playlistId) ? 'lyra.shell.unpin' : 'lyra.shell.pin'),
-        () => togglePin(playlistId),
-      );
-    }
-    add(t('lyra.shell.art-choose'), () => chooseOwn(playlistId));
-    if (ownArt[playlistId]) {
-      add(t('lyra.shell.art-remove'), () =>
-        removeOwn(playlistId),
-      );
-    }
-    document.body.append(created);
-    // kept inside the window
-    const rect = created.getBoundingClientRect();
-    created.style.left = `${Math.max(8, Math.min(event.clientX, innerWidth - rect.width - 8))}px`;
-    created.style.top = `${Math.max(8, Math.min(event.clientY, innerHeight - rect.height - 8))}px`;
-    menu = created;
-  };
-  const onPointerDown = (event: MouseEvent) => {
-    if (menu && !menu.contains(event.target as Node)) closeMenu();
-  };
-  const onMenuKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') closeMenu();
+    showMenu(event.clientX, event.clientY, [
+      ...(entry
+        ? [
+            {
+              label: t(
+                isPinned(playlistId) ? 'lyra.shell.unpin' : 'lyra.shell.pin',
+              ),
+              run: () => togglePin(playlistId),
+            },
+          ]
+        : []),
+      { label: t('lyra.shell.art-choose'), run: () => chooseOwn(playlistId) },
+      ...(ownArt[playlistId]
+        ? [
+            {
+              label: t('lyra.shell.art-remove'),
+              run: () => removeOwn(playlistId),
+            },
+          ]
+        : []),
+    ]);
   };
   document.addEventListener('contextmenu', onContextMenu, true);
-  document.addEventListener('mousedown', onPointerDown, true);
-  document.addEventListener('keydown', onMenuKey, true);
-  window.addEventListener('blur', closeMenu);
 
   let lastLoad = 0;
   let loading = false;
@@ -1123,9 +1107,6 @@ const watchPlaylistArt = () => {
     headerTimers.forEach(clearTimeout);
     closeMenu();
     document.removeEventListener('contextmenu', onContextMenu, true);
-    document.removeEventListener('mousedown', onPointerDown, true);
-    document.removeEventListener('keydown', onMenuKey, true);
-    window.removeEventListener('blur', closeMenu);
     document
       .querySelectorAll('.lyra-pl-art, .lyra-own-cover')
       .forEach((element) => element.remove());
@@ -1151,9 +1132,9 @@ const watchNowPlaying = () => {
 
   const update = () => {
     const nextTitle =
-      info.querySelector('.title')?.textContent?.trim() ?? '';
+      info.querySelector('.lyra-song-title')?.textContent?.trim() ?? '';
     const nextArtist =
-      info.querySelector('.byline')?.textContent?.trim() ?? '';
+      info.querySelector('.lyra-song-artist')?.textContent?.trim() ?? '';
     // only write on a change: the observer below also sees other updates
     if (title.textContent !== nextTitle) title.textContent = nextTitle;
     if (artist.textContent !== nextArtist) artist.textContent = nextArtist;
@@ -1251,20 +1232,23 @@ export const mountShell = () => {
   const created = [sideLibrary, topLibrary, fixedStrip, openStrip];
   cleanup.push(() => created.forEach((element) => element.remove()));
 
+  buildRowsBitByBit();
   watchNavigation();
   watchLinks();
   watchCover();
   watchSongMenu();
   watchVolume();
-  watchNowPlaying();
   watchPlaylistArt();
   cleanup.push(
     watchBar(),
+    watchQueue(),
     watchUnavailable(),
     watchLibrary(),
     unmountPlaylistTools,
     unmountHome,
   );
+  // reads what watchBar() has drawn
+  watchNowPlaying();
 
   mounted = true;
   activeId = null;

@@ -106,6 +106,52 @@ export const runMenuEntry = (menu: Element, iconType: string) => {
   }, 50);
 };
 
+export type MenuEntry = { label: string; run: () => void };
+
+let closeOpenMenu: (() => void) | null = null;
+export const closeMenu = () => closeOpenMenu?.();
+
+/** A small menu of Lyra's own at this place; one at a time. */
+export const showMenu = (x: number, y: number, entries: MenuEntry[]) => {
+  closeMenu();
+  const menu = document.createElement('div');
+  menu.id = 'lyra-pl-menu';
+  menu.setAttribute('role', 'menu');
+  for (const { label, run } of entries) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      closeMenu();
+      run();
+    });
+    menu.append(button);
+  }
+  document.body.append(menu);
+  // kept inside the window
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - rect.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - rect.height - 8))}px`;
+
+  const onPointerDown = (event: MouseEvent) => {
+    if (!menu.contains(event.target as Node)) closeMenu();
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') closeMenu();
+  };
+  document.addEventListener('mousedown', onPointerDown, true);
+  document.addEventListener('keydown', onKey, true);
+  window.addEventListener('blur', closeMenu);
+  closeOpenMenu = () => {
+    closeOpenMenu = null;
+    document.removeEventListener('mousedown', onPointerDown, true);
+    document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('blur', closeMenu);
+    menu.remove();
+  };
+};
+
 /** A list of texts kept in the storage of the page. */
 export const readList = (key: string): string[] => {
   try {

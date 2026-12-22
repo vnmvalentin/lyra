@@ -17,6 +17,7 @@ import {
   getLoadedRendererPlugin,
   loadAllRendererPlugins,
 } from './loader/renderer';
+import { keepKnownPlayerBar } from './lyra/flags';
 import { startLook } from './lyra/look';
 import { startingPages } from './providers/extracted-data';
 import { setupSongInfo } from './providers/song-info-front';
@@ -27,6 +28,9 @@ import type { QueueResponse } from '@/types/music-player-desktop-internal';
 import type { PluginConfig } from '@/types/plugins';
 import type { QueueElement } from '@/types/queue';
 import type { SearchBoxElement } from '@/types/search-box-element';
+
+// ahead of everything else: the page reads these switches when it starts
+keepKnownPlayerBar();
 
 setTheme('dark');
 
