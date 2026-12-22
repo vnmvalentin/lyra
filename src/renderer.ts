@@ -211,6 +211,7 @@ async function onApiLoaded() {
     const queue = document.querySelector<QueueElement>('#queue');
     window.ipcRenderer.send('peard:get-queue-response', {
       items: queue?.queue.getItems(),
+      autoplay: queue?.queue.store?.store?.getState?.().queue?.autoplay,
       // Songs that autoplay will play after the queue ends. The page keeps
       // them apart from the real queue items, so they are passed on as an
       // additional field; `items` stays exactly as before.
