@@ -310,6 +310,9 @@ export default createPlugin<
 
         // Exit just before the end for the transition
         const transitionBeforeEnd = () => {
+          // Listening together as a guest: the host goes on to the next song.
+          if (document.documentElement.dataset.lyraSession === 'guest') return;
+
           const { duration } = video;
           const secondsBeforeEnd = this.config?.secondsBeforeEnd ?? 0;
 

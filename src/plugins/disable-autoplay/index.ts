@@ -20,6 +20,8 @@ const PLAY_COMMANDS = [
 ];
 
 let releasePlayGuard: (() => void) | null = null;
+/** The user has started something: the start of the app is over. */
+let guardLifted = false;
 
 /**
  * Holds playback back from the very start instead of pausing after the
@@ -45,6 +47,7 @@ const installPlayGuard = () => {
     window.removeEventListener('pointerdown', release, true);
     window.removeEventListener('keydown', release, true);
     releasePlayGuard = null;
+    guardLifted = true;
   };
   window.addEventListener('pointerdown', release, true);
   window.addEventListener('keydown', release, true);
@@ -102,6 +105,8 @@ export default createPlugin<
       // is nothing to pause. Arming the pause anyway would stop the first
       // song the user starts on purpose after a fraction of a second.
       if (releasePlayGuard) return;
+      // "Only at the start" has done its part once the user picks a song.
+      if (this.config?.applyOnce && guardLifted) return;
 
       if (event.detail.name === 'dataloaded') {
         this.api?.pauseVideo();

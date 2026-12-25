@@ -631,7 +631,8 @@
       "internal": {
         "save": "Save",
         "track-source": "Track Source",
-        "unknown-user": "Unknown User"
+        "unknown-user": "Unknown User",
+        "guest": "Guest"
       },
       "menu": {
         "click-to-copy-id": "Copy Host ID",
@@ -677,6 +678,17 @@
         "remove-song-failed": "Failed to remove song",
         "user-connected": "{{name}} joined Music Together",
         "user-disconnected": "{{name}} left Music Together"
+      },
+      "now-playing": {
+        "synced": "In sync",
+        "catching": "Catching up …",
+        "waiting": "Waiting for the host",
+        "missing": "Song not available here",
+        "alone": "Nobody else here yet",
+        "with": "With {{names}}",
+        "more": "With {{name}} and {{count}} more",
+        "nothing": "Nothing is playing",
+        "open": "Listen together: open session"
       }
     },
     "navigation": {

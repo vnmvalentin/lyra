@@ -34,6 +34,9 @@ keepKnownPlayerBar();
 
 setTheme('dark');
 
+/** The start goes on after this, even if a plugin is not ready yet. */
+const PLUGIN_START_LIMIT_MS = 2000;
+
 let api: (Element & MusicPlayer) | null = null;
 let isPluginLoaded = false;
 let isApiLoaded = false;
@@ -348,10 +351,12 @@ async function onApiLoaded() {
   const audioSource = audioContext.createMediaElementSource(video);
   audioSource.connect(audioContext.destination);
 
-  for (const [id, plugin] of Object.entries(getAllLoadedRendererPlugins())) {
-    if (typeof plugin.renderer !== 'function') {
-      // One failing plugin must not keep the remaining plugins (and the
-      // audio setup below) from getting the player API.
+  // One failing plugin must not keep the others (and the audio setup below)
+  // from getting the player API, and neither may one that waits: the lyrics
+  // waited for the first song, and until then nothing after them worked.
+  const starting = Object.entries(getAllLoadedRendererPlugins()).map(
+    async ([id, plugin]) => {
+      if (typeof plugin.renderer === 'function') return;
       try {
         await plugin.renderer?.onPlayerApiReady?.call(
           plugin.renderer,
@@ -361,8 +366,12 @@ async function onApiLoaded() {
       } catch (error) {
         console.error(`[${id}] onPlayerApiReady failed`, error);
       }
-    }
-  }
+    },
+  );
+  await Promise.race([
+    Promise.all(starting),
+    new Promise((resolve) => setTimeout(resolve, PLUGIN_START_LIMIT_MS)),
+  ]);
 
   if (firstDataLoaded) {
     document.dispatchEvent(

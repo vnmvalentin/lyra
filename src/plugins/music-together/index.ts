@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { createAddToToastAction } from '@/plugins/utils/renderer';
+import { ElementFromHtml, createAddToToastAction } from '@/plugins/utils/renderer';
 import { createPlugin } from '@/utils';
 import { waitForElement } from '@/utils/wait-for-element';
 
@@ -7,13 +7,20 @@ import { Connection, type ConnectionEventUnion } from './connection';
 import { Queue } from './queue';
 import style from './style.css?inline';
 import {
-  followHost,
+  getReport,
+  getSyncState,
+  hostPosition,
   notePong,
+  noteReport,
+  noteSongChange,
   releasePlayback,
   sendHostProgressNow,
   setHostSender,
+  startFollowing,
   startPinging,
   stopPinging,
+  wishedPosition,
+  wishedState,
 } from './sync';
 import settingHTML from './templates/setting.html?raw';
 import {
@@ -22,13 +29,15 @@ import {
   type Profile,
   type VideoData,
 } from './types';
+import { placeButton } from './ui/button';
 import { createGuestPopup } from './ui/guest';
 import { createHostPopup } from './ui/host';
+import { createNowPlaying, ownSong } from './ui/now-playing';
 import { createSettingPopup } from './ui/setting';
 
 import type { RendererContext } from '@/types/contexts';
 import type { MusicPlayer } from '@/types/music-player';
-import type { AppElement } from '@/types/queue';
+import type { AppElement, QueueElement } from '@/types/queue';
 import type { VideoDataChanged } from '@/types/video-data-changed';
 import type { DataConnection } from 'peerjs';
 
@@ -67,9 +76,15 @@ export default createPlugin<
       spinner: HTMLElement;
     };
     stateInterval?: number;
+    displayInterval?: number;
+    placeTimer?: ReturnType<typeof setInterval>;
     updateNext: boolean;
-    ignoreChange: boolean;
-    rollbackInjector?: () => void;
+    nowPlaying?: ReturnType<typeof createNowPlaying>;
+    /** The song of the host cannot be played here. */
+    songMissing: boolean;
+    /** Since when the player has another song than the queue. */
+    otherSongSince: number;
+    unsubscribeQueue?: () => void;
     me?: Omit<Profile, 'id'>;
     profiles: Record<string, Profile>;
     permission: Permission;
@@ -77,6 +92,10 @@ export default createPlugin<
       event: CustomEvent<VideoDataChanged>,
     ) => Promise<void>;
     videoStateChangeListener: () => Promise<void>;
+    seekingListener: () => void;
+    playerHasSong: () => boolean;
+    sendQueue: () => Promise<void>;
+    updateNowPlaying: () => void;
     onHost: () => Promise<boolean>;
     onJoin: (id: string) => Promise<boolean>;
     onStop: () => void;
@@ -96,8 +115,9 @@ export default createPlugin<
   stylesheets: [style],
   renderer: {
     updateNext: false,
-    ignoreChange: false,
-    permission: 'playlist',
+    songMissing: false,
+    otherSongSince: 0,
+    permission: 'all',
     popups: {} as {
       host: ReturnType<typeof createHostPopup>;
       guest: ReturnType<typeof createGuestPopup>;
@@ -115,26 +135,29 @@ export default createPlugin<
     async videoChangeListener(event: CustomEvent<VideoDataChanged>) {
       if (event.detail.name === 'dataloaded' || this.updateNext) {
         if (this.connection?.mode === 'host') {
-          const videoList: VideoData[] =
-            this.queue?.flatItems.map(
-              (it, index) =>
-                ({
-                  videoId: it!.videoId,
-                  ownerId:
-                    this.queue?.videoList[index]?.ownerId ??
-                    this.connection!.id,
-                }) satisfies VideoData,
-            ) ?? [];
-
-          this.queue?.setVideoList(videoList, false);
-          this.queue?.syncQueueOwner();
-          await this.connection.broadcast('SYNC_QUEUE', {
-            videoList,
-          });
-
+          await this.sendQueue();
           this.updateNext = event.detail.name === 'dataloaded';
         }
       }
+    },
+
+    /** Host: the list as it is now, to everyone. */
+    async sendQueue() {
+      const videoList: VideoData[] =
+        this.queue?.flatItems?.map(
+          (it, index) =>
+            ({
+              videoId: it!.videoId,
+              ownerId:
+                this.queue?.videoList[index]?.ownerId ?? this.connection!.id,
+            }) satisfies VideoData,
+        ) ?? [];
+      // While a new song loads the list is empty for a moment.
+      if (videoList.length === 0) return;
+
+      this.queue?.setVideoList(videoList, false);
+      this.queue?.syncQueueOwner();
+      await this.connection?.broadcast('SYNC_QUEUE', { videoList });
     },
 
     async videoStateChangeListener() {
@@ -143,24 +166,47 @@ export default createPlugin<
         return;
       }
       if (this.connection?.mode !== 'guest') return;
-      if (this.ignoreChange) return;
       if (this.permission !== 'all') return;
 
-      const state = this.playerApi?.getPlayerState();
-      if (state !== 1 && state !== 2) return;
+      const state = wishedState(this.playerApi?.getPlayerState() ?? -1);
+      if (state !== null) await this.connection.broadcast('SYNC_PROGRESS', { state });
+    },
 
-      await this.connection.broadcast('SYNC_PROGRESS', {
-        // progress: this.playerApi?.getCurrentTime(),
-        state: this.playerApi?.getPlayerState(),
-        // index: this.queue?.selectedIndex ?? 0,
-      });
+    /** Guest: a jump on its own timeline moves everyone. */
+    seekingListener() {
+      if (this.connection?.mode !== 'guest' || this.permission !== 'all') return;
+      const progress = wishedPosition();
+      if (progress !== null) {
+        this.connection.broadcast('SYNC_PROGRESS', { progress });
+      }
+    },
+
+    /**
+     * Whether the player has the song the queue is at. In between, while the
+     * next one loads, its position still belongs to the song before.
+     */
+    playerHasSong() {
+      const id = this.playerApi?.getVideoData()?.video_id;
+      const ids = this.queue?.selectedVideoIds ?? [];
+      if (id && ids.includes(id)) {
+        this.otherSongSince = 0;
+        return true;
+      }
+      if (ids.length === 0) return false;
+      // some songs are swapped for another version nobody told the queue of
+      if (this.otherSongSince === 0) this.otherSongSince = Date.now();
+      return Date.now() - this.otherSongSince > 4000;
     },
 
     /* connection */
     async onHost() {
+      if (!this.queue) return false;
       this.connection = await Connection.create();
       const wait = await this.connection.waitForReady().catch(() => null);
-      if (!wait) return false;
+      if (!wait) {
+        this.connection.disconnect();
+        return false;
+      }
 
       if (!this.me) this.me = getDefaultProfile(this.connection.id);
 
@@ -185,7 +231,28 @@ export default createPlugin<
       this.queue?.setVideoList(rawItems, false);
       this.queue?.syncQueueOwner();
       this.queue?.initQueue();
-      this.queue?.injection();
+      this.queue?.injection('host');
+
+      // Songs that come in later than the one they belong to: tell everyone
+      // as soon as the list has changed.
+      let sentList = '';
+      let listTimer: ReturnType<typeof setTimeout> | undefined;
+      const unsubscribe = document
+        .querySelector<QueueElement>('#queue')
+        ?.queue.store.store.subscribe(() => {
+          clearTimeout(listTimer);
+          listTimer = setTimeout(() => {
+            const list = this.queue?.flatItems?.map((it) => it?.videoId).join();
+            if (!list || list === sentList) return;
+            sentList = list;
+            this.sendQueue();
+            sendHostProgressNow();
+          }, 150);
+        });
+      this.unsubscribeQueue = () => {
+        clearTimeout(listTimer);
+        if (typeof unsubscribe === 'function') (unsubscribe as () => void)();
+      };
 
       this.connection.onConnections((connection) => {
         if (!connection) {
@@ -214,8 +281,6 @@ export default createPlugin<
         event: ConnectionEventUnion,
         conn?: DataConnection | null,
       ) => {
-        this.ignoreChange = true;
-
         switch (event.type) {
           case 'CLEAR_QUEUE': {
             if (conn && this.permission === 'host-only') {
@@ -351,7 +416,7 @@ export default createPlugin<
             if (permissionLevel >= 2) {
               if (typeof event.payload?.progress === 'number') {
                 const currentTime = this.playerApi?.getCurrentTime() ?? 0;
-                if (Math.abs(event.payload.progress - currentTime) > 3)
+                if (Math.abs(event.payload.progress - currentTime) > 0.5)
                   this.playerApi?.seekTo(event.payload.progress);
               }
               if (this.playerApi?.getPlayerState() !== event.payload?.state) {
@@ -403,13 +468,11 @@ export default createPlugin<
       this.connection.on(listener);
       this.queue?.on(listener);
 
-      setTimeout(() => {
-        this.ignoreChange = false;
-      }, 16); // wait 1 frame
       return true;
     },
 
     async onJoin(id: string) {
+      if (!this.queue) return false;
       this.connection = await Connection.create();
       // A failed or cancelled join must not leave the peer open: it would
       // stay registered as "host" and the button would open the wrong menu.
@@ -438,9 +501,7 @@ export default createPlugin<
         }
       });
 
-      let resolveIgnore: number | null = null;
       const queueListener = async (event: ConnectionEventUnion) => {
-        this.ignoreChange = true;
         switch (event.type) {
           case 'CLEAR_QUEUE': {
             await this.connection?.broadcast('CLEAR_QUEUE', null);
@@ -482,14 +543,27 @@ export default createPlugin<
             break;
           }
         }
-
-        if (typeof resolveIgnore === 'number') clearTimeout(resolveIgnore);
-        resolveIgnore = window.setTimeout(() => {
-          this.ignoreChange = false;
-        }, 16); // wait 1 frame
       };
+      // Changes of the list wait for each other: loading songs takes a
+      // moment, and the next change counts on the one before.
+      let listWork: Promise<unknown> = Promise.resolve();
+      let lastListAsked = 0;
+      const LIST_EVENTS = new Set<ConnectionEventUnion['type']>([
+        'CLEAR_QUEUE',
+        'SET_INDEX',
+        'ADD_SONGS',
+        'REMOVE_SONG',
+        'MOVE_SONG',
+        'SYNC_QUEUE',
+      ]);
       const listener = async (event: ConnectionEventUnion) => {
-        this.ignoreChange = true;
+        if (!LIST_EVENTS.has(event.type)) return handle(event);
+        listWork = listWork
+          .then(() => handle(event))
+          .catch((error) => console.warn('Music Together [Guest]:', error));
+        await listWork;
+      };
+      const handle = async (event: ConnectionEventUnion) => {
         switch (event.type) {
           case 'CLEAR_QUEUE': {
             this.queue?.clear();
@@ -553,13 +627,13 @@ export default createPlugin<
             break;
           }
           case 'SYNC_PROGRESS': {
-            if (typeof event.payload?.index === 'number') {
-              const nowIndex = this.queue?.selectedIndex ?? 0;
+            if (!event.payload) break;
+            const wanted = event.payload.videoId;
+            if (typeof event.payload.index === 'number') {
               let index = event.payload.index;
               // The lists can differ by a song that is not playable for
               // one of the two: go by the song, the place only breaks ties.
-              const wanted = event.payload.videoId;
-              const ids = this.queue?.flatItems.map((it) => it?.videoId) ?? [];
+              const ids = this.queue?.flatItems?.map((it) => it?.videoId) ?? [];
               if (wanted && ids[index] !== wanted) {
                 let best = -1;
                 ids.forEach((id, at) => {
@@ -571,16 +645,31 @@ export default createPlugin<
                     best = at;
                   }
                 });
-                if (best !== -1) index = best;
+                index = best;
               }
 
-              if (nowIndex !== index) {
-                // another song: its position is followed with the next report
-                this.queue?.setIndex(index);
+              if (index < 0) {
+                // Not in the own list: it is still on its way, or the song
+                // cannot be played here. No other song in its place.
+                noteSongChange();
+                this.songMissing = true;
+                noteReport(undefined, event.payload);
+                if (this.playerApi?.getPlayerState() === 1) {
+                  this.playerApi.pauseVideo();
+                }
+                if (Date.now() - lastListAsked > 3000) {
+                  lastListAsked = Date.now();
+                  await this.connection?.broadcast('SYNC_QUEUE', undefined);
+                }
                 break;
               }
+              this.songMissing = false;
+              if ((this.queue?.selectedIndex ?? -1) !== index) {
+                noteSongChange();
+                this.queue?.setIndex(index);
+              }
             }
-            followHost(this.playerApi, event.payload);
+            noteReport(this.playerApi, event.payload);
             break;
           }
           case 'PONG': {
@@ -624,54 +713,17 @@ export default createPlugin<
             break;
           }
         }
-
-        if (typeof resolveIgnore === 'number') clearTimeout(resolveIgnore);
-        resolveIgnore = window.setTimeout(() => {
-          this.ignoreChange = false;
-        }, 16); // wait 1 frame
       };
 
       this.connection.on(listener);
       this.queue?.on(queueListener);
 
       if (!this.me) this.me = getDefaultProfile(this.connection.id);
-      this.queue?.injection();
+      this.queue?.injection('guest');
       this.queue?.setOwner({
         id: this.connection.id,
         ...this.me,
       });
-
-      const progress = Array.from(
-        document.querySelectorAll<
-          HTMLElement & {
-            _update: (...args: unknown[]) => void;
-          }
-        >('tp-yt-paper-progress'),
-      );
-      const rollbackList = progress.map((progress) => {
-        const original = progress._update;
-        progress._update = (...args) => {
-          const now = args[0];
-
-          if (this.permission === 'all' && typeof now === 'number') {
-            const currentTime = this.playerApi?.getCurrentTime() ?? 0;
-            if (Math.abs(now - currentTime) > 3)
-              this.connection?.broadcast('SYNC_PROGRESS', {
-                progress: now,
-                state: this.playerApi?.getPlayerState(),
-              });
-          }
-
-          original.call(progress, ...args);
-        };
-
-        return () => {
-          progress._update = original;
-        };
-      });
-      this.rollbackInjector = () => {
-        rollbackList.forEach((rollback) => rollback());
-      };
 
       await this.connection.broadcast('IDENTIFY', {
         profile: {
@@ -684,6 +736,11 @@ export default createPlugin<
 
       await this.connection.broadcast('SYNC_PROFILE', undefined);
       await this.connection.broadcast('PERMISSION', undefined);
+      this.songMissing = false;
+      startFollowing(
+        () => this.playerApi,
+        () => !this.songMissing && this.playerHasSong(),
+      );
       startPinging((t) => {
         this.connection?.broadcast('PING', { t })?.catch(() => undefined);
       });
@@ -705,10 +762,8 @@ export default createPlugin<
       releasePlayback();
       this.queue?.rollbackInjection();
       this.queue?.removeQueueOwner();
-      if (this.rollbackInjector) {
-        this.rollbackInjector();
-        this.rollbackInjector = undefined;
-      }
+      this.unsubscribeQueue?.();
+      this.unsubscribeQueue = undefined;
 
       this.profiles = {};
       // The popups do not exist when start() could not inject its button.
@@ -721,6 +776,39 @@ export default createPlugin<
     },
 
     /* methods */
+    updateNowPlaying() {
+      const mode = this.connection?.mode;
+      if (mode !== 'host' && mode !== 'guest') {
+        this.nowPlaying?.show(null);
+        return;
+      }
+      const others = Object.values(this.profiles).filter(
+        (it) => it.id !== this.connection?.id,
+      );
+      const video = document.querySelector('video');
+      const report = mode === 'guest' ? getReport() : null;
+      const own = ownSong();
+      const videoId =
+        report?.videoId ?? this.queue?.flatItems?.[this.queue.selectedIndex]?.videoId;
+      this.nowPlaying?.show({
+        song: report?.song ?? own,
+        videoId,
+        position:
+          mode === 'guest' ? hostPosition() : (video?.currentTime ?? null),
+        duration: video && !this.songMissing ? video.duration : NaN,
+        playing:
+          (mode === 'guest' ? report?.state : this.playerApi?.getPlayerState()) ===
+          1,
+        people: others.map((it) => it.name),
+        status:
+          mode === 'host'
+            ? 'host'
+            : this.songMissing && report?.videoId
+              ? 'missing'
+              : getSyncState(),
+      });
+    },
+
     putProfile(id: string, profile?: Profile) {
       if (profile === undefined) {
         delete this.profiles[id];
@@ -799,23 +887,18 @@ export default createPlugin<
       this.api = document.querySelector<AppElement>('ytmusic-app');
 
       /* setup */
-      document
-        .querySelector('#right-content > ytmusic-settings-button')
-        ?.insertAdjacentHTML('beforebegin', settingHTML);
-      const setting = document.querySelector<HTMLElement>(
-        '#music-together-setting-button',
-      );
-      const icon = document.querySelector<SVGElement>(
-        '#music-together-setting-button > svg',
-      );
-      const spinner = document.querySelector<HTMLElement>(
-        '#music-together-setting-button > tp-yt-paper-spinner-lite',
-      );
-      if (!setting || !icon || !spinner) {
-        console.warn('Music Together: Cannot inject html');
-        console.log(setting, icon, spinner);
-        return;
-      }
+      // Built apart from the page and placed as soon as its top bar is there:
+      // that is later than the start of the plugins at times, and without a
+      // signed-in account there is no account picture to go by.
+      const setting = ElementFromHtml(settingHTML);
+      const icon = setting.querySelector<SVGElement>(':scope > svg')!;
+      const spinner = setting.querySelector<HTMLElement>(
+        ':scope > tp-yt-paper-spinner-lite',
+      )!;
+      const nowPlaying = createNowPlaying();
+      this.nowPlaying = nowPlaying;
+      setting.prepend(nowPlaying.element);
+      this.placeTimer = placeButton(setting);
 
       this.elements = {
         setting,
@@ -825,20 +908,29 @@ export default createPlugin<
 
       const sendProgress = () => {
         if (this.connection?.mode !== 'host') return;
-        const index = this.queue?.selectedIndex ?? 0;
+        const index = this.queue?.selectedIndex ?? -1;
+        const state = this.playerApi?.getPlayerState();
         const video = document.querySelector('video');
+        const settled = index >= 0 && this.playerHasSong();
 
         this.connection.broadcast('SYNC_PROGRESS', {
-          // the element is exact; the player API rounds and lags a little
-          progress: video?.currentTime ?? this.playerApi?.getCurrentTime(),
-          state: this.playerApi?.getPlayerState(),
-          index,
-          videoId: this.queue?.flatItems[index]?.videoId,
+          state,
           sentAt: Date.now(),
+          ...(settled && {
+            // the element is exact; the player API rounds and lags a little
+            progress: video?.currentTime ?? this.playerApi?.getCurrentTime(),
+            index,
+            videoId: this.queue?.flatItems[index]?.videoId,
+            song: ownSong() ?? undefined,
+          }),
         });
       };
       setHostSender(sendProgress);
       this.stateInterval = window.setInterval(sendProgress, 1000);
+      this.displayInterval = window.setInterval(
+        () => this.updateNowPlaying(),
+        500,
+      );
 
       /* UI */
       const toast = (key: string, options: Record<string, string> = {}) =>
@@ -947,21 +1039,31 @@ export default createPlugin<
       document
         .querySelector('video')
         ?.addEventListener('seeked', sendHostProgressNow);
+      document
+        .querySelector('video')
+        ?.addEventListener('seeking', this.seekingListener);
     },
     stop() {
       setHostSender(null);
       document
         .querySelector('video')
         ?.removeEventListener('seeked', sendHostProgressNow);
+      document
+        .querySelector('video')
+        ?.removeEventListener('seeking', this.seekingListener);
       const dividers = Array.from(
         document.querySelectorAll('.music-together-divider'),
       );
       dividers.forEach((divider) => divider.remove());
 
+      clearInterval(this.placeTimer);
       this.elements.setting?.remove();
       this.onStop();
       if (typeof this.stateInterval === 'number')
         clearInterval(this.stateInterval);
+      if (typeof this.displayInterval === 'number')
+        clearInterval(this.displayInterval);
+      this.nowPlaying?.element.remove();
       if (this.playerApi)
         this.playerApi.removeEventListener(
           'onStateChange',

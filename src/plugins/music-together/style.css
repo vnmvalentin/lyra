@@ -308,3 +308,120 @@ ytmusic-player-queue-item:hover .music-together-name {
   line-height: 1.4;
   white-space: normal;
 }
+
+/* ---- the song of the session in the top bar ---- */
+.music-together-button:has(> .music-together-now:not([hidden])) {
+  margin-left: 0;
+  /* the display takes the place of the icon */
+  & > svg {
+    display: none;
+  }
+}
+.music-together-now {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 316px;
+  height: 42px;
+  padding: 0 12px 0 5px;
+  overflow: hidden;
+  background: var(--ly-raised, #1f2226);
+  border: 1px solid var(--ly-line, rgba(255, 255, 255, 0.09));
+  border-radius: 10px;
+  color: var(--ly-text, #f2f3f5);
+  font-family: var(--ly-font, Roboto, 'Segoe UI', sans-serif);
+  line-height: 1.25;
+  text-align: left;
+  -webkit-app-region: no-drag;
+
+  &[hidden] {
+    display: none;
+  }
+  &:hover {
+    background: var(--ly-raised-2, #282c31);
+  }
+}
+.music-together-now-cover {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--ly-bg, #0f1113);
+}
+.music-together-now-names {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.music-together-now-title,
+.music-together-now-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.music-together-now-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.music-together-now-artist,
+.music-together-now-side {
+  color: var(--ly-muted, #9aa0a8);
+  font-size: 12px;
+}
+.music-together-now-side {
+  flex: none;
+  max-width: 128px;
+  text-align: right;
+}
+.music-together-now-time {
+  min-height: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.music-together-now-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.music-together-now[data-status='synced'] .music-together-now-status {
+  color: var(--ly-accent, #2ec4b6);
+}
+.music-together-now[data-status='missing'] .music-together-now-status {
+  color: #ff9d8a;
+}
+.music-together-now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--ly-accent, #2ec4b6);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.music-together-now[data-paused] .music-together-now-line {
+  background: var(--ly-muted, #9aa0a8);
+}
+/* narrow window: the search keeps its room */
+@media (max-width: 1180px) {
+  .music-together-now {
+    width: 220px;
+  }
+  .music-together-now-side {
+    display: none;
+  }
+}
+@media (max-width: 940px) {
+  .music-together-now {
+    width: 44px;
+    padding-right: 5px;
+  }
+  .music-together-now-names {
+    display: none;
+  }
+}
+/* no picture without an account */
+.music-together-profile.big:is(:not([src]), [src='']) {
+  display: none;
+}

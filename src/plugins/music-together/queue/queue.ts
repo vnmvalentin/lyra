@@ -157,6 +157,9 @@ export class Queue {
   }
 
   private _videoList: VideoData[] = [];
+  /** The list last asked for, and what of it can be played here. */
+  private loadedList = '';
+  private loadedResult = '';
 
   /* utils */
   get videoList() {
@@ -170,6 +173,20 @@ export class Queue {
         this.queue.queue.store.store.getState().queue.items,
       ).findIndex(Boolean) ?? 0
     );
+  }
+
+  /** The song the queue is at, with all its versions (song, video). */
+  get selectedVideoIds() {
+    const item = this.rawItems?.[this.selectedIndex];
+    if (!item) return [];
+    const wrapper = item.playlistPanelVideoWrapperRenderer;
+    return [
+      item.playlistPanelVideoRenderer?.videoId,
+      wrapper?.primaryRenderer?.playlistPanelVideoRenderer?.videoId,
+      ...(wrapper?.counterpart ?? []).map(
+        (it) => it.counterpartRenderer?.playlistPanelVideoRenderer?.videoId,
+      ),
+    ].filter((id): id is string => !!id);
   }
 
   get rawItems() {
@@ -187,8 +204,23 @@ export class Queue {
   /* public */
   async setVideoList(videoList: VideoData[], sync = true) {
     this._videoList = videoList;
+    if (!sync) return;
 
-    if (sync) await this.syncVideo();
+    // The host sends its list again with every song. Loading the same songs
+    // anew each time would disturb the one that is just starting.
+    const wanted = videoList.map((it) => it.videoId).join();
+    const shown = this.flatItems?.map((it) => it?.videoId).join() ?? '';
+    if (
+      wanted === shown ||
+      (wanted === this.loadedList && shown === this.loadedResult)
+    ) {
+      this.syncQueueOwner();
+      return;
+    }
+    if (await this.syncVideo()) {
+      this.loadedList = wanted;
+      this.loadedResult = this.flatItems.map((it) => it?.videoId).join();
+    }
   }
 
   async addVideos(videos: VideoData[], index?: number) {
@@ -324,16 +356,17 @@ export class Queue {
     if (this.originalDispatch)
       this.queue.queue.store.store.dispatch = this
         .originalDispatch as Store['dispatch'];
+    this.originalDispatch = undefined;
   }
 
-  injection() {
+  injection(role: 'host' | 'guest') {
     if (!this.queue) {
       console.error('Queue is not initialized!');
       return;
     }
 
     // Lyra shows the page's own queue meanwhile, its rows name the listeners
-    document.documentElement.setAttribute('data-lyra-session', '');
+    document.documentElement.setAttribute('data-lyra-session', role);
     this.originalDispatch = this.queue.queue.store.store.dispatch;
     this.queue.queue.store.store.dispatch = (event) => {
       if (!this.queue || !this.owner) {
@@ -549,6 +582,21 @@ export class Queue {
         .filter((it): it is QueueItem => !!it),
     );
 
+    // The song that is playing stays the current one, if it is still there:
+    // the page knows the current entry by its mark, not by a number.
+    const current = this.selectedVideoIds;
+    const before = this.selectedIndex;
+    let keep = -1;
+    mapQueueItem((it) => it?.videoId, items).forEach((id, index) => {
+      if (!id || !current.includes(id)) return;
+      if (keep < 0 || Math.abs(index - before) < Math.abs(keep - before)) {
+        keep = index;
+      }
+    });
+    mapQueueItem((it) => it, items).forEach((it, index) => {
+      if (it) it.selected = index === keep;
+    });
+
     this.internalDispatch = true;
     this.queue?.dispatch({
       type: 'UPDATE_ITEMS',
@@ -557,6 +605,7 @@ export class Queue {
         nextQueueItemId:
           this.queue.queue.store.store.getState().queue.nextQueueItemId,
         shouldAssignIds: true,
+        // all entries are new; with a number the ones up to it would stay
         currentIndex: -1,
       },
     });

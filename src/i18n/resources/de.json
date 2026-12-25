@@ -628,7 +628,8 @@
       "internal": {
         "save": "Speichern",
         "track-source": "Quelle verfolgen",
-        "unknown-user": "Unbekannter Nutzer"
+        "unknown-user": "Unbekannter Nutzer",
+        "guest": "Gast"
       },
       "menu": {
         "click-to-copy-id": "Host ID kopieren",
@@ -674,6 +675,17 @@
         "remove-song-failed": "Entfernen des Liedes gescheitert",
         "user-connected": "{{name}} ist Music Together beigetreten",
         "user-disconnected": "{{name}} hat Music Together verlassen"
+      },
+      "now-playing": {
+        "synced": "Synchron",
+        "catching": "Gleicht an …",
+        "waiting": "Wartet auf den Host",
+        "missing": "Lied hier nicht verfügbar",
+        "alone": "Noch niemand dabei",
+        "with": "Mit {{names}}",
+        "more": "Mit {{name}} und {{count}} weiteren",
+        "nothing": "Es läuft nichts",
+        "open": "Zusammen hören: Sitzung öffnen"
       }
     },
     "navigation": {

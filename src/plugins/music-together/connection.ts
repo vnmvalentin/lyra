@@ -7,6 +7,7 @@ import {
   PeerErrorType,
 } from 'peerjs';
 
+import type { ProgressPayload } from './sync';
 import type { Permission, Profile, VideoData } from './types';
 
 export type ConnectionEventMap = {
@@ -18,16 +19,7 @@ export type ConnectionEventMap = {
   IDENTIFY: { profile: Profile } | undefined;
   SYNC_PROFILE: { profiles: Record<string, Profile> } | undefined;
   SYNC_QUEUE: { videoList: VideoData[] } | undefined;
-  SYNC_PROGRESS:
-    | {
-        progress?: number;
-        state?: number;
-        index?: number;
-        sentAt?: number;
-        /** the song at `index`, in case the lists differ */
-        videoId?: string;
-      }
-    | undefined;
+  SYNC_PROGRESS: ProgressPayload | undefined;
   /** guest -> host: own clock; host -> that guest: the same value + its clock */
   PING: { t: number };
   PONG: { t: number; hostTime: number };
